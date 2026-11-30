@@ -108,6 +108,13 @@ tr.cur td{background:var(--red-soft)}
 .linkbtn{display:inline-block;margin-top:14px;border:0;background:none;padding:6px 0;color:var(--red);font:inherit;font-size:14px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .delbox{margin-top:14px;border:1.5px solid var(--red);background:var(--red-soft);padding:12px 14px;display:grid;gap:2px}
 .pick small{font-size:12px}
+.comments{margin-top:14px;border-top:1px dashed var(--hair);padding-top:12px}
+.comments ul{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:10px}
+.cm{display:flex;gap:10px;align-items:flex-start}.cdot{width:10px;height:10px;margin-top:7px;flex:none;border:1px solid var(--line)}
+.cb{flex:1}.cb b{font-size:14px}.cb .muted{font-size:12px}.cb p{margin:2px 0 0;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere}
+.cx{border:0;background:none;color:var(--mute);font-size:18px;width:32px;height:32px;cursor:pointer;flex:none}
+.cform{display:flex;gap:8px}.cform input{flex:1;min-height:42px}
+.cbtn{border:1.5px solid var(--line);background:var(--ink);color:var(--card);padding:0 16px;min-height:42px;font:inherit;font-weight:700;cursor:pointer}.cbtn:disabled{opacity:.5}
 .pens{display:flex;flex-wrap:wrap;gap:8px}
 .pen-b{display:flex;align-items:center;gap:8px;border:1.5px solid var(--hair);background:var(--card);color:var(--ink);padding:6px 12px 6px 8px;min-height:40px;font:inherit;font-size:14px;cursor:pointer}
 .pen-b i{width:22px;height:22px;display:block}.pen-b.on{border-color:var(--line);font-weight:700;box-shadow:3px 3px 0 var(--hair)}
@@ -235,13 +242,14 @@ async function load(){
   if(me&&(!members.has(me)||!mine.has(me))){me=null;LS.set('study_me',null)}
   if(!me&&mine.size){me=[...mine].find(id=>members.has(id))||null;if(me)LS.set('study_me',me)}
   await signPhotos(l.data.flatMap(r=>r.photos||[]));
+  await loadComments(addD(S.start_date,-30));
 }
 async function signPhotos(paths){
   const need=[...new Set(paths)].filter(p=>p&&!urls.has(p));
   for(let i=0;i<need.length;i+=100){const {data,error}=await sb.storage.from(BUCKET).createSignedUrls(need.slice(i,i+100),86400);
     if(!error)(data||[]).forEach(x=>{if(x.signedUrl)urls.set(x.path,x.signedUrl)})}
 }
-async function refresh(){if(gate!=='app'||st.busy||st.dirty)return;try{await load();paint()}catch(e){setStatus(errMsg(e))}}
+async function refresh(){if(gate!=='app'||st.busy||st.dirty||typingComment())return;try{await load();paint()}catch(e){setStatus(errMsg(e))}}
 let chain=Promise.resolve();
 function queue(fn){chain=chain.then(fn).catch(e=>toast('저장에 실패했습니다: '+errMsg(e)));return chain}
 let saveTimer=null;
@@ -275,6 +283,31 @@ function drawSection(el){
   el.innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(date)} 스터디원별 공부 시간 단면도"><defs>${defs}</defs>${g}</svg>`;
 }
 const secRO=new ResizeObserver(es=>es.forEach(e=>{const el=e.target;if(Math.abs((el._w||0)-el.clientWidth)>4){el._w=el.clientWidth;drawSection(el)}}));
+
+const CT='study_comments',CCOLOR=uid=>pen(uid);
+/* ---------- 댓글 ---------- */
+const comments=new Map(),cdraft={};
+const ckey=(u,d)=>u+'|'+d;
+async function loadComments(from){
+  const {data,error}=await sb.from(CT).select('id,member_id,date,author_id,body,created_at').gte('date',from).order('created_at').limit(5000);
+  if(error){console.warn('comments',error.message);return}
+  comments.clear();data.forEach(c=>{const k=ckey(c.member_id,c.date);if(!comments.has(k))comments.set(k,[]);comments.get(k).push(c)})}
+function ago(t){const s=(Date.now()-new Date(t))/1000;if(s<60)return '방금';if(s<3600)return Math.floor(s/60)+'분 전';if(s<86400)return Math.floor(s/3600)+'시간 전';const d=new Date(t);return (d.getMonth()+1)+'/'+d.getDate()}
+function cCount(u,d){return (comments.get(ckey(u,d))||[]).length}
+function cBlock(u,d){const k=ckey(u,d),list=comments.get(k)||[],cid='c_'+k.replace(/[^a-zA-Z0-9]/g,'_');
+  const items=list.map(c=>{const canDel=me&&(mine.has(c.author_id)||mine.has(c.member_id));
+    return `<li class="cm"><span class="cdot" style="background:${CCOLOR(c.author_id)}"></span><div class="cb"><b>${esc(nameOf(c.author_id))}</b> <span class="muted">${esc(ago(c.created_at))}</span><p>${esc(c.body)}</p></div>${canDel?`<button class="cx" data-act="cdel" data-id="${esc(c.id)}" data-k="${esc(k)}" aria-label="댓글 삭제">×</button>`:''}</li>`}).join('');
+  const form=me?`<form class="cform" data-k="${esc(k)}"><input id="${cid}" data-ck="${esc(k)}" maxlength="300" placeholder="${u===me?'댓글에 답하기':'응원이나 피드백 남기기'}" value="${esc(cdraft[k]||'')}" autocomplete="off" aria-label="댓글"><button class="cbtn">등록</button></form>`
+    :`<p class="muted" style="margin:8px 0 0;font-size:13px">내 이름을 연결하면 댓글을 남길 수 있어요.</p>`;
+  return `<div class="comments">${list.length?`<ul>${items}</ul>`:''}${form}</div>`}
+async function sendComment(form){const k=form.dataset.k,inp=form.querySelector('input'),body=inp.value.trim().slice(0,300);if(!body||!me)return;
+  const [u,d]=k.split('|');const btn=form.querySelector('button');btn.disabled=true;
+  const {data,error}=await sb.from(CT).insert({member_id:u,date:d,author_id:me,body}).select('id,member_id,date,author_id,body,created_at').single();
+  btn.disabled=false;if(error){toast('댓글을 등록하지 못했습니다: '+errMsg(error));return}
+  if(!comments.has(k))comments.set(k,[]);comments.get(k).push(data);cdraft[k]='';paint()}
+async function delComment(id,k){const {error}=await sb.from(CT).delete().eq('id',id);if(error){toast('삭제하지 못했습니다: '+errMsg(error));return}
+  comments.set(k,(comments.get(k)||[]).filter(c=>c.id!==id));paint()}
+function typingComment(){const a=document.activeElement;return !!(a&&a.dataset&&a.dataset.ck!==undefined&&a.value)}
 
 /* ---------- 화면 ---------- */
 const GATE_SVG=`<svg viewBox="0 0 200 120" aria-hidden="true"><g fill="none" stroke="var(--line)" stroke-width="2"><path d="M20 100 H180"/><path d="M40 100 V50 L100 20 L160 50 V100"/><path d="M85 100 V70 H115 V100"/><rect x="55" y="60" width="18" height="18"/><rect x="127" y="60" width="18" height="18"/></g><g stroke="var(--red)" stroke-width="1.5"><path d="M40 112 H160"/><path d="M40 107 V117 M160 107 V117"/></g><text x="100" y="110" font-size="9" text-anchor="middle" fill="var(--red)" font-family="IBM Plex Mono,monospace">D-DAY</text></svg>`;
@@ -327,7 +360,8 @@ function vToday(){
     ${log(me,key)?(st.confirmDel===key?`<div class="delbox"><b>${esc(key)} (${wd(key)}) 기록을 지울까요?</b><span class="muted">출결·입퇴실·학습내용·사진이 모두 삭제되며 되돌릴 수 없습니다.</span><div style="display:flex;gap:8px;margin-top:8px"><button class="btn ghost sm" data-act="delcancel">취소</button><button class="btn red sm" data-act="delok">삭제</button></div></div>`
       :`<button class="linkbtn" data-act="delask">이 날짜 기록 삭제</button>`):''}
     </div></div>
-  </div>`;
+  </div>
+  <div class="card" style="margin-top:16px"><h2>피드백 <span class="tag">${cCount(me,key)}건</span></h2><p class="muted" style="margin:4px 0 0">${esc(key)} (${wd(key)}) 기록에 달린 댓글</p>${cBlock(me,key)}</div>`;
 }
 function weekRange(){const t=today(),k=Math.max(0,Math.floor(diffD(S.start_date,t)/7));const a=addD(S.start_date,k*7);return [a,addD(a,6)]}
 function vTeam(){
@@ -345,7 +379,8 @@ function vTeam(){
     <div class="chips" style="margin-top:8px">${r.status?`<span class="state">${esc(r.status)}</span>`:''}${r.check_in?`<span class="state num">${esc(r.check_in)}–${esc(r.check_out||'…')} · ${fmtH(minutes(r,d))}h</span>`:''}${subjList(r.subject).map(x=>`<span class="state">${esc(x)}</span>`).join('')}</div>
     ${u===me?`<button class="linkbtn" style="margin-top:8px" data-act="editday" data-d="${esc(d)}">이 기록 고치기·삭제</button>`:''}
     ${r.task?`<p style="margin:10px 0 0;font-weight:600">${esc(r.task)}</p>`:''}${r.note?`<p style="margin:6px 0 0">${esc(r.note)}</p>`:''}
-    ${(r.photos||[]).length?`<div class="photos">${r.photos.map(p=>`<figure>${photoSrc(p)?`<img loading="lazy" src="${esc(photoSrc(p))}" alt="${esc(nameOf(u))}의 작도 사진">`:''}</figure>`).join('')}</div>`:''}</div>`).join('');
+    ${(r.photos||[]).length?`<div class="photos">${r.photos.map(p=>`<figure>${photoSrc(p)?`<img loading="lazy" src="${esc(photoSrc(p))}" alt="${esc(nameOf(u))}의 작도 사진">`:''}</figure>`).join('')}</div>`:''}
+    ${cBlock(u,d)}</div>`).join('');
   return `<div class="grid">${cards}</div><h2 style="margin:28px 0 12px;font-size:18px">학습 기록 피드</h2><div class="feed">${feed||'<p class="muted">아직 기록이 없습니다.</p>'}</div>`;
 }
 function vReport(){
@@ -393,6 +428,7 @@ function paint(){
 /* ---------- 이벤트 ---------- */
 document.querySelector('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.tab=b.dataset.tab;if(st.tab==='setup')st.setup=null;paint()});
 $('#view').addEventListener('submit',async e=>{e.preventDefault();
+  if(e.target.classList.contains('cform')){sendComment(e.target);return}
   if(e.target.id==='claimForm'){const pin=$('#pin').value,p2=$('#pin2');
     if(!/^[0-9]{4,8}$/.test(pin)){toast('PIN은 숫자 4~8자리입니다.');return}
     if(p2&&p2.value!==pin){toast('PIN 두 칸이 서로 다릅니다.');return}
@@ -432,6 +468,7 @@ $('#view').addEventListener('click',async e=>{
   if(a==='now'){const f=b.dataset.f;d[f]=hhmm(new Date());if(f==='check_in'&&!d.status)d.status='출석';st.dirty=true;saveDraft(true);paint();toast(f==='check_in'?'입실 기록했습니다.':'퇴실 기록했습니다. 수고하셨어요!')}
   if(a==='pick')$('#file').click();
   if(a==='rmphoto'){const p=b.dataset.id;d.photos=d.photos.filter(x=>x!==p);st.dirty=true;saveDraft(true);paint();sb.storage.from(BUCKET).remove([p])}
+  if(a==='cdel'){delComment(b.dataset.id,b.dataset.k);return}
   if(a==='pen'){s.color=b.dataset.c;paint()}
   if(a==='saveme'){const name=s.name.trim().slice(0,20);if(!name){toast('이름을 입력해 주세요.');return}
     if(!me){if(!/^[0-9]{4,8}$/.test(s.pin||'')){toast('PIN은 숫자 4~8자리로 정해 주세요.');return}if(s.pin!==s.pin2){toast('PIN 두 칸이 서로 다릅니다.');return}}
@@ -448,6 +485,7 @@ $('#view').addEventListener('click',async e=>{
     if(error){toast('저장에 실패했습니다: '+errMsg(error));return}S={...S,...row};toast('기본 설정을 저장했습니다.');paint()}
 });
 $('#view').addEventListener('input',e=>{const t=e.target,d=st.draft,s=st.setup;
+  if(t.dataset.ck!==undefined){cdraft[t.dataset.ck]=t.value;return}
   if(t.id==='task'){d.task=t.value.slice(0,100);st.dirty=true;saveDraft()}
   else if(t.id==='note'){d.note=t.value.slice(0,500);st.dirty=true;saveDraft()}
   else if(t.id==='sname')s.name=t.value;
