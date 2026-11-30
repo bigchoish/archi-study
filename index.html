@@ -115,6 +115,18 @@ tr.cur td{background:var(--red-soft)}
 .cx{border:0;background:none;color:var(--mute);font-size:18px;width:32px;height:32px;cursor:pointer;flex:none}
 .cform{display:flex;gap:8px}.cform input{flex:1;min-height:42px}
 .cbtn{border:1.5px solid var(--line);background:var(--ink);color:var(--card);padding:0 16px;min-height:42px;font:inherit;font-weight:700;cursor:pointer}.cbtn:disabled{opacity:.5}
+#bell{position:fixed;top:calc(12px + env(safe-area-inset-top));right:max(12px,calc(env(safe-area-inset-right) + 12px));z-index:50}
+.bellbtn{position:relative;width:44px;height:44px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:grid;place-items:center;box-shadow:3px 3px 0 var(--hair)}
+.bellbtn svg{width:22px;height:22px}.badge{position:absolute;top:-8px;right:-8px;min-width:20px;height:20px;padding:0 5px;background:var(--red);color:#fff;font:600 12px "IBM Plex Mono",monospace;display:grid;place-items:center}
+.npanel{position:absolute;right:0;top:54px;width:min(380px,calc(100vw - 24px));max-height:min(72vh,620px);overflow:auto;background:var(--card);border:1.5px solid var(--line);box-shadow:5px 5px 0 var(--hair);color:var(--ink)}
+.nhead{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1.5px solid var(--line);position:sticky;top:0;background:var(--card)}.nhead b{font-size:16px}.nhead button{border:0;background:none;font-size:22px;color:var(--mute);width:36px;height:36px;cursor:pointer}
+.nlist{list-style:none;margin:0;padding:0}.nlist li{border-bottom:1px solid var(--hair)}.nlist li button{display:flex;gap:10px;width:100%;text-align:left;border:0;background:none;padding:10px 14px;cursor:pointer;color:var(--ink);font:inherit}
+.nlist li button:hover{background:var(--soft)}.nlist li.new button{background:var(--red-soft)}
+.ni{font-size:18px;line-height:1.3}.nt{display:grid;gap:1px;min-width:0}.nt b{font-size:14px}.nb{font-size:14px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.ns{font-size:12px;color:var(--mute);font-family:"IBM Plex Mono",monospace}
+.nempty{padding:18px 14px;color:var(--mute);font-size:14px;text-align:center}
+.npush{margin:12px;padding:12px;border:1.5px dashed var(--hair)}.npush b{font-size:14px}.npush p{margin:4px 0 10px;font-size:13px;color:var(--mute)}
+.nbtn{border:1.5px solid var(--red);background:var(--red);color:#fff;padding:8px 14px;min-height:40px;font:inherit;font-weight:700;cursor:pointer}.nbtn.ghost{background:var(--card);color:var(--ink);border-color:var(--line)}.nbtn:disabled{opacity:.5}
+.wrap{padding-top:calc(66px + env(safe-area-inset-top))}
 .pens{display:flex;flex-wrap:wrap;gap:8px}
 .pen-b{display:flex;align-items:center;gap:8px;border:1.5px solid var(--hair);background:var(--card);color:var(--ink);padding:6px 12px 6px 8px;min-height:40px;font:inherit;font-size:14px;cursor:pointer}
 .pen-b i{width:22px;height:22px;display:block}.pen-b.on{border-color:var(--line);font-weight:700;box-shadow:3px 3px 0 var(--hair)}
@@ -309,6 +321,62 @@ async function delComment(id,k){const {error}=await sb.from(CT).delete().eq('id'
   comments.set(k,(comments.get(k)||[]).filter(c=>c.id!==id));paint()}
 function typingComment(){const a=document.activeElement;return !!(a&&a.dataset&&a.dataset.ck!==undefined&&a.value)}
 
+const APP='study',SEEN_KEY='study_seen';
+function ACT_EVENTS(since){const out=[],from=addD(today(),-2);
+  logs.forEach((m,uid)=>{if(mine.has(uid))return;m.forEach((r,d)=>{if(d<from||!r.check_in)return;const t=Date.parse(r.updated||'');if(!(t>since))return;
+    out.push({t,icon:'📐',title:`${nameOf(uid)} 입실 ${r.check_in}`,body:r.check_out?`${r.check_in}–${r.check_out} · ${fmtH(minutes(r,d))}시간`:'공부 중',sub:d.slice(5).replace('-','/'),go:{u:uid,d}})})});return out}
+function GO_EVENT(it){if(mine.has(it.go.u)){me=it.go.u;st.tab='today';st.date=it.go.d;st.dirty=false;st.draftKey=''}else st.tab='team';paint();scrollTo({top:0})}
+/* ---------- 알림 (앱 안 알림함 + 휴대폰 푸시) ---------- */
+const VAPID_PUBLIC='BKjv9Rxvrs8iELI3CGaVCyxcrOQFyopOY4sUOn0y_9qnlDXPL1Gb2qNcbjJr7qePjCm5-qRdhpwL8o3zadI7iDI';
+const nst={open:false,push:'checking',busy:false};
+function seenAt(){return Number(LS.get(SEEN_KEY)||0)}
+function threadMine(u,d){return (comments.get(ckey(u,d))||[]).some(c=>mine.has(c.author_id))}
+function notiEvents(){const ev=[],since=Date.now()-7*864e5;
+  comments.forEach(list=>list.forEach(c=>{const t=Date.parse(c.created_at);if(!(t>since)||mine.has(c.author_id))return;
+    if(mine.has(c.member_id)||threadMine(c.member_id,c.date))ev.push({t,icon:'💬',title:`${nameOf(c.author_id)}님의 댓글`,body:c.body,sub:`${mine.has(c.member_id)?'내':nameOf(c.member_id)+'님'} ${c.date.slice(5).replace('-','/')} 기록`,go:{u:c.member_id,d:c.date}})}));
+  ACT_EVENTS(since).forEach(e=>ev.push(e));
+  return ev.sort((a,b)=>b.t-a.t).slice(0,40)}
+function unread(){if(!mine.size)return 0;const s=seenAt();return notiEvents().filter(e=>e.t>s).length}
+const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+function b64u(s){const p='='.repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0))}
+async function swReg(){if(!('serviceWorker' in navigator))return null;try{return await navigator.serviceWorker.register('sw.js')}catch(e){return null}}
+async function pushCheck(){
+  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){nst.push=isIOS&&!standalone?'ios-home':'unsupported';return}
+  if(Notification.permission==='denied'){nst.push='denied';return}
+  const reg=await swReg();const sub=reg&&await reg.pushManager.getSubscription();nst.push=sub?'on':'off';
+  if(sub&&me){const j=sub.toJSON();sb.rpc('save_push_sub',{p_app:APP,p_member:me,p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth}).then(()=>{})}}
+async function pushOn(){if(!me){toast('먼저 내 이름을 연결해 주세요.');return}nst.busy=true;paintBell();
+  try{const perm=await Notification.requestPermission();if(perm!=='granted'){nst.push=perm==='denied'?'denied':'off';toast('알림 권한이 허용되지 않았습니다.');return}
+    const reg=await swReg();if(!reg)throw new Error('서비스 워커 등록 실패');await navigator.serviceWorker.ready;
+    let sub=await reg.pushManager.getSubscription();if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID_PUBLIC)});
+    const j=sub.toJSON();const {data,error}=await sb.rpc('save_push_sub',{p_app:APP,p_member:me,p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth});
+    if(error||!data)throw error||new Error('저장 거부');nst.push='on';toast('이 기기에서 휴대폰 알림을 받습니다.')}
+  catch(e){console.warn(e);toast('알림을 켜지 못했습니다: '+(e?.message||e))}
+  finally{nst.busy=false;paintBell()}}
+async function pushOff(){nst.busy=true;paintBell();
+  try{const reg=await swReg();const sub=reg&&await reg.pushManager.getSubscription();if(sub){await sb.rpc('delete_push_sub',{p_endpoint:sub.endpoint});await sub.unsubscribe()}nst.push='off';toast('이 기기의 휴대폰 알림을 껐습니다.')}
+  catch(e){toast('알림을 끄지 못했습니다.')}finally{nst.busy=false;paintBell()}}
+function pushBox(){const s=nst.push;
+  const msg={checking:'확인 중…',on:'이 기기에서 휴대폰 알림을 받고 있어요.',off:'댓글·인증 소식을 휴대폰 알림으로 받을 수 있어요.',denied:'이 기기에서 알림이 차단되어 있어요. 휴대폰 설정에서 이 앱(또는 브라우저)의 알림을 허용해 주세요.',
+    'ios-home':'아이폰은 Safari에서 공유 → ‘홈 화면에 추가’ 한 뒤, 홈 화면 아이콘으로 열어야 알림을 켤 수 있어요.',unsupported:'이 브라우저는 휴대폰 알림을 지원하지 않아요.'}[s]||'';
+  const btn=!me?'':s==='on'?`<button class="nbtn ghost" data-nact="off" ${nst.busy?'disabled':''}>알림 끄기</button>`:s==='off'?`<button class="nbtn" data-nact="on" ${nst.busy?'disabled':''}>휴대폰 알림 켜기</button>`:'';
+  return `<div class="npush"><b>휴대폰 알림</b><p>${esc(me?msg:'내 이름을 연결하면 휴대폰 알림을 켤 수 있어요.')}</p>${btn}</div>`}
+function paintBell(){let el=document.getElementById('bell');if(!el){el=document.createElement('div');el.id='bell';document.body.appendChild(el)}
+  if(gate!=='app'){el.innerHTML='';return}
+  const n=unread(),s=seenAt(),ev=nst.open?notiEvents():[];
+  const list=ev.length?ev.map((e,i)=>`<li class="${e.t>s?'new':''}"><button data-nact="go" data-i="${i}"><span class="ni">${e.icon}</span><span class="nt"><b>${esc(e.title)}</b>${e.body?`<span class="nb">${esc(e.body)}</span>`:''}<span class="ns">${esc(e.sub||'')} · ${esc(ago(new Date(e.t).toISOString()))}</span></span></button></li>`).join(''):`<li class="nempty">${mine.size?'최근 7일 동안 새 소식이 없어요.':'내 이름을 연결하면 소식을 받아볼 수 있어요.'}</li>`;
+  el.innerHTML=`<button class="bellbtn" data-nact="toggle" aria-label="알림${n?` ${n}개`:''}" aria-expanded="${nst.open}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17V11a6 6 0 1 1 12 0v6l1.5 2h-15z M10 21h4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/></svg>${n?`<span class="badge">${n>9?'9+':n}</span>`:''}</button>
+  ${nst.open?`<div class="npanel" role="dialog" aria-label="알림"><div class="nhead"><b>알림</b><button data-nact="toggle" aria-label="닫기">×</button></div><ul class="nlist">${list}</ul>${pushBox()}</div>`:''}`;
+  el._ev=ev}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-nact]');
+  if(!b){if(nst.open&&!e.target.closest('#bell')){nst.open=false;LS.set(SEEN_KEY,String(Date.now()));paintBell()}return}
+  const a=b.dataset.nact;
+  if(a==='toggle'){nst.open=!nst.open;if(!nst.open)LS.set(SEEN_KEY,String(Date.now()));else if(nst.push==='checking')pushCheck().then(paintBell);paintBell()}
+  if(a==='on')pushOn();if(a==='off')pushOff();
+  if(a==='go'){const ev=document.getElementById('bell')._ev||[],it=ev[+b.dataset.i];nst.open=false;LS.set(SEEN_KEY,String(Date.now()));if(it)GO_EVENT(it);paintBell()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&nst.open){nst.open=false;LS.set(SEEN_KEY,String(Date.now()));paintBell()}});
+
 /* ---------- 화면 ---------- */
 const GATE_SVG=`<svg viewBox="0 0 200 120" aria-hidden="true"><g fill="none" stroke="var(--line)" stroke-width="2"><path d="M20 100 H180"/><path d="M40 100 V50 L100 20 L160 50 V100"/><path d="M85 100 V70 H115 V100"/><rect x="55" y="60" width="18" height="18"/><rect x="127" y="60" width="18" height="18"/></g><g stroke="var(--red)" stroke-width="1.5"><path d="M40 112 H160"/><path d="M40 107 V117 M160 107 V117"/></g><text x="100" y="110" font-size="9" text-anchor="middle" fill="var(--red)" font-family="IBM Plex Mono,monospace">D-DAY</text></svg>`;
 function vGate(){
@@ -415,7 +483,8 @@ function vSetup(){
     <label>일일 목표 공부시간(h)<input type="number" id="sth" min="0" max="24" step="0.5" value="${esc(s.th)}"></label><label>목표 출석률(%)<input type="number" id="str" min="0" max="100" value="${esc(s.tr)}"></label></div>
     <button class="btn" data-act="savegroup" style="margin-top:16px">기본 설정 저장</button></div></div>`;
 }
-function paint(){
+function paint(){try{_paint()}finally{paintBell()}}
+function _paint(){
   const a=document.activeElement,fid=a&&a.id,sel=a&&a.selectionStart;
   titleBlock();
   const inApp=gate==='app';$('nav').hidden=!inApp;
@@ -515,8 +584,9 @@ $('#file').addEventListener('change',async e=>{const files=[...e.target.files];e
 async function enter(){gate='loading';paint();
   try{await load()}catch(e){gate=errMsg(e);paint();return}
   if(me&&members.has(me)&&mine.has(me))gate='app';else if(members.size)gate='pick';else{gate='app';st.tab='setup'}
-  setStatus('');paint()}
+  setStatus('');paint();if('Notification' in window&&Notification.permission==='granted')pushCheck().then(paintBell)}
 async function init(){
+  {const qt=new URLSearchParams(location.search).get('tab');if(['today','team','report','setup'].includes(qt))st.tab=qt}
   paint();
   if(!window.supabase?.createClient){gate='앱 구성 요소를 불러오지 못했습니다. 새로고침해 주세요.';paint();return}
   sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
