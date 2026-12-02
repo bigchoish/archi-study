@@ -345,7 +345,7 @@ async function swReg(){if(!('serviceWorker' in navigator))return null;try{return
 async function pushCheck(){
   if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){nst.push=isIOS&&!standalone?'ios-home':'unsupported';return}
   if(Notification.permission==='denied'){nst.push='denied';return}
-  const reg=await swReg();const sub=reg&&await reg.pushManager.getSubscription();nst.push=sub?'on':'off';
+  let sub=null;try{const reg=await swReg();if(!reg)nst.err='서비스워커 등록 실패';sub=reg&&await reg.pushManager.getSubscription()}catch(e){nst.err=(e?.name||'')+': '+(e?.message||e)}nst.push=sub?'on':'off';
   if(sub&&me){const j=sub.toJSON();sb.rpc('save_push_sub',{p_app:APP,p_member:me,p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth}).then(()=>{})}}
 async function pushOn(){if(!me){toast('먼저 내 이름을 연결해 주세요.');return}nst.busy=true;paintBell();
   try{const perm=await Notification.requestPermission();if(perm!=='granted'){nst.push=perm==='denied'?'denied':'off';toast('알림 권한이 허용되지 않았습니다.');return}
@@ -353,7 +353,7 @@ async function pushOn(){if(!me){toast('먼저 내 이름을 연결해 주세요.
     let sub=await reg.pushManager.getSubscription();if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VAPID_PUBLIC)});
     const j=sub.toJSON();const {data,error}=await sb.rpc('save_push_sub',{p_app:APP,p_member:me,p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth});
     if(error||!data)throw error||new Error('저장 거부');nst.push='on';toast('이 기기에서 휴대폰 알림을 받습니다.')}
-  catch(e){console.warn(e);toast('알림을 켜지 못했습니다: '+(e?.message||e))}
+  catch(e){console.warn(e);nst.err=(e?.name?e.name+': ':'')+(e?.message||e);toast('알림을 켜지 못했습니다: '+nst.err)}
   finally{nst.busy=false;paintBell()}}
 async function pushOff(){nst.busy=true;paintBell();
   try{const reg=await swReg();const sub=reg&&await reg.pushManager.getSubscription();if(sub){await sb.rpc('delete_push_sub',{p_endpoint:sub.endpoint});await sub.unsubscribe()}nst.push='off';toast('이 기기의 휴대폰 알림을 껐습니다.')}
@@ -362,7 +362,9 @@ function pushBox(){const s=nst.push;
   const msg={checking:'확인 중…',on:'이 기기에서 휴대폰 알림을 받고 있어요.',off:'댓글·인증 소식을 휴대폰 알림으로 받을 수 있어요.',denied:'이 기기에서 알림이 차단되어 있어요. 휴대폰 설정에서 이 앱(또는 브라우저)의 알림을 허용해 주세요.',
     'ios-home':'아이폰은 Safari에서 공유 → ‘홈 화면에 추가’ 한 뒤, 홈 화면 아이콘으로 열어야 알림을 켤 수 있어요.',unsupported:'이 브라우저는 휴대폰 알림을 지원하지 않아요.'}[s]||'';
   const btn=!me?'':s==='on'?`<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="nbtn" data-nact="test" ${nst.busy?'disabled':''}>테스트 알림 보내기</button><button class="nbtn ghost" data-nact="off" ${nst.busy?'disabled':''}>알림 끄기</button></div>`:s==='off'?`<button class="nbtn" data-nact="on" ${nst.busy?'disabled':''}>휴대폰 알림 켜기</button>`:'';
-  return `<div class="npush"><b>휴대폰 알림</b><p>${esc(me?msg:'내 이름을 연결하면 휴대폰 알림을 켤 수 있어요.')}</p>${btn}</div>`}
+  const ua=navigator.userAgent,br=/SamsungBrowser/.test(ua)?'삼성인터넷':/KAKAOTALK/i.test(ua)?'카톡 내부':/; wv\)|NAVER|Instagram|FBAN/.test(ua)?'앱 내부 브라우저':/Chrome/.test(ua)?'Chrome':/Safari/.test(ua)?'Safari':'기타';
+  const diag=`진단: ${br} · ${standalone?'홈화면 앱':'브라우저 탭'} · 권한 ${'Notification' in window?Notification.permission:'없음'} · 상태 ${s} · 연결 ${me?'O':'X'}${nst.err?' · 오류 '+nst.err:''}`;
+  return `<div class="npush"><b>휴대폰 알림</b><p>${esc(me?msg:'내 이름을 연결하면 휴대폰 알림을 켤 수 있어요.')}</p>${btn}<p style="margin:10px 0 0;font-size:11px;opacity:.75;overflow-wrap:anywhere">${esc(diag)}</p></div>`}
 function paintBell(){let el=document.getElementById('bell');if(!el){el=document.createElement('div');el.id='bell';document.body.appendChild(el)}
   if(gate!=='app'){el.innerHTML='';return}
   const n=unread(),s=seenAt(),ev=nst.open?notiEvents():[];
