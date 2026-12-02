@@ -197,7 +197,7 @@ const PENS={red:{name:'빨강',c:'#d6402b'},blue:{name:'파랑',c:'#2b5fd9'},gre
 const PK=Object.keys(PENS);
 const LS={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
 let sb=null,me=LS.get('study_me'),gate='loading';
-const mine=new Set();const MCOLS='id,name,color,joined,updated';
+const mine=new Set();const MCOLS='id,name,color,joined,updated,is_admin';
 let S={start_date:'2026-11-11',exam_date:'2027-03-06',target_hours:4,target_rate:.9};
 const members=new Map(),logs=new Map(),urls=new Map();
 const st={tab:'today',date:today(),draft:null,draftKey:'',dirty:false,setup:null,uploading:0,busy:false};
@@ -233,6 +233,7 @@ function titleBlock(){
 
 /* ---------- 데이터 ---------- */
 function errMsg(e){const m=String(e?.message||e||'');
+  if(/locked/i.test(m))return '여러 번 틀려 15분 동안 잠겼습니다. 잠시 후 다시 시도해 주세요.';
   if(/anonymous/i.test(m))return 'Supabase에서 익명 로그인(Anonymous sign-ins)이 꺼져 있습니다.';
   if(/row-level security|violates/i.test(m))return '본인 기록만 수정·삭제할 수 있습니다.';
   if(/permission denied/i.test(m))return '데이터베이스 권한이 없습니다. 설정 스크립트(study_setup.sql)를 실행했는지 확인해 주세요.';
@@ -360,7 +361,7 @@ async function pushOff(){nst.busy=true;paintBell();
 function pushBox(){const s=nst.push;
   const msg={checking:'확인 중…',on:'이 기기에서 휴대폰 알림을 받고 있어요.',off:'댓글·인증 소식을 휴대폰 알림으로 받을 수 있어요.',denied:'이 기기에서 알림이 차단되어 있어요. 휴대폰 설정에서 이 앱(또는 브라우저)의 알림을 허용해 주세요.',
     'ios-home':'아이폰은 Safari에서 공유 → ‘홈 화면에 추가’ 한 뒤, 홈 화면 아이콘으로 열어야 알림을 켤 수 있어요.',unsupported:'이 브라우저는 휴대폰 알림을 지원하지 않아요.'}[s]||'';
-  const btn=!me?'':s==='on'?`<button class="nbtn ghost" data-nact="off" ${nst.busy?'disabled':''}>알림 끄기</button>`:s==='off'?`<button class="nbtn" data-nact="on" ${nst.busy?'disabled':''}>휴대폰 알림 켜기</button>`:'';
+  const btn=!me?'':s==='on'?`<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="nbtn" data-nact="test" ${nst.busy?'disabled':''}>테스트 알림 보내기</button><button class="nbtn ghost" data-nact="off" ${nst.busy?'disabled':''}>알림 끄기</button></div>`:s==='off'?`<button class="nbtn" data-nact="on" ${nst.busy?'disabled':''}>휴대폰 알림 켜기</button>`:'';
   return `<div class="npush"><b>휴대폰 알림</b><p>${esc(me?msg:'내 이름을 연결하면 휴대폰 알림을 켤 수 있어요.')}</p>${btn}</div>`}
 function paintBell(){let el=document.getElementById('bell');if(!el){el=document.createElement('div');el.id='bell';document.body.appendChild(el)}
   if(gate!=='app'){el.innerHTML='';return}
@@ -374,6 +375,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-nact]');
   const a=b.dataset.nact;
   if(a==='toggle'){nst.open=!nst.open;if(!nst.open)LS.set(SEEN_KEY,String(Date.now()));else if(nst.push==='checking')pushCheck().then(paintBell);paintBell()}
   if(a==='on')pushOn();if(a==='off')pushOff();
+  if(a==='test'){sb.rpc('push_test',{p_app:APP,p_member:me}).then(({data,error})=>toast(error?'보내지 못했습니다: '+errMsg(error):data?'테스트 알림을 보냈습니다. 잠시 후 휴대폰을 확인해 주세요.':'내 이름이 이 기기에 연결돼 있지 않습니다.'))}
   if(a==='go'){const ev=document.getElementById('bell')._ev||[],it=ev[+b.dataset.i];nst.open=false;LS.set(SEEN_KEY,String(Date.now()));if(it)GO_EVENT(it);paintBell()}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&nst.open){nst.open=false;LS.set(SEEN_KEY,String(Date.now()));paintBell()}});
 
@@ -472,16 +474,16 @@ function vReport(){
 }
 function vSetup(){
   if(!st.setup){const m=(me&&members.get(me))||{};st.setup={name:m.name||'',color:me?penKey(me):PK[members.size%PK.length],start:S.start_date,exam:S.exam_date,th:S.target_hours,tr:Math.round(S.target_rate*100)}}
-  const s=st.setup;
+  const s=st.setup,adm=!!(me&&members.get(me)?.is_admin);
   return `<div class="cols"><div class="card"><h2>${me?'내 정보':'스터디원 등록'} <span class="tag">A-901</span></h2>
     ${me?'':`<h3>개인 PIN (숫자 4~8자리)</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="npin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="PIN" value="${esc(s.pin||'')}"><input id="npin2" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="PIN 한 번 더" value="${esc(s.pin2||'')}"></div><p class="muted" style="margin:6px 0 0">다른 기기에서 내 이름을 연결할 때 필요합니다. 본인만 알고 있어 주세요.</p>`}
     <h3>이름</h3><input id="sname" value="${esc(s.name)}" placeholder="예: 최상훈" maxlength="20" style="width:100%">
     <h3>내 색연필</h3><div class="pens" role="radiogroup" aria-label="색">${PK.map(k=>`<button class="pen-b ${s.color===k?'on':''}" role="radio" aria-checked="${s.color===k}" data-act="pen" data-c="${k}"><i style="background:repeating-linear-gradient(45deg,${PENS[k].c} 0 2px,transparent 2px 5px);border:1.5px solid ${PENS[k].c}"></i>${PENS[k].name}</button>`).join('')}</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:20px"><button class="btn red" data-act="saveme">저장하기</button>${me?'<button class="btn ghost" data-act="switchme">다른 스터디원으로 바꾸기</button>':(members.size?'<button class="btn ghost" data-act="backpick">기존 스터디원 고르기</button>':'')}</div></div>
-   <div class="card"><h2>스터디 기본 설정 <span class="tag">공용</span></h2><p class="muted" style="margin:4px 0 12px">모든 스터디원에게 똑같이 적용됩니다. 시험일이 공고되면 여기서 고쳐 주세요.</p>
-    <div class="form2"><label>시작일<input type="date" id="sstart" value="${esc(s.start)}"></label><label>시험일(예정)<input type="date" id="sexam" value="${esc(s.exam)}"></label>
-    <label>일일 목표 공부시간(h)<input type="number" id="sth" min="0" max="24" step="0.5" value="${esc(s.th)}"></label><label>목표 출석률(%)<input type="number" id="str" min="0" max="100" value="${esc(s.tr)}"></label></div>
-    <button class="btn" data-act="savegroup" style="margin-top:16px">기본 설정 저장</button></div></div>`;
+   <div class="card"><h2>스터디 기본 설정 <span class="tag">공용</span></h2><p class="muted" style="margin:4px 0 12px">모든 스터디원에게 똑같이 적용됩니다. ${adm?'시험일이 공고되면 여기서 고쳐 주세요.':'관리자만 바꿀 수 있습니다.'}</p>
+    <fieldset class="form2" style="border:0;padding:0;margin:0" ${adm?'':'disabled'}><label>시작일<input type="date" id="sstart" value="${esc(s.start)}"></label><label>시험일(예정)<input type="date" id="sexam" value="${esc(s.exam)}"></label>
+    <label>일일 목표 공부시간(h)<input type="number" id="sth" min="0" max="24" step="0.5" value="${esc(s.th)}"></label><label>목표 출석률(%)<input type="number" id="str" min="0" max="100" value="${esc(s.tr)}"></label></fieldset>
+    ${adm?'<button class="btn" data-act="savegroup" style="margin-top:16px">기본 설정 저장</button>':''}</div></div>`;
 }
 function paint(){try{_paint()}finally{paintBell()}}
 function _paint(){
@@ -505,6 +507,7 @@ $('#view').addEventListener('submit',async e=>{e.preventDefault();
     const {data,error}=await sb.rpc('study_claim_member',{m:st.claim,pin});btn.disabled=false;
     if(error){toast(errMsg(error));return}
     if(data==='wrong'){toast('PIN이 맞지 않습니다.');return}
+    if(data==='locked'){toast('PIN을 여러 번 틀려 15분 동안 잠겼습니다. 잠시 후 다시 시도해 주세요.');return}
     if(data!=='ok'){toast('연결하지 못했습니다. 다시 시도해 주세요.');return}
     mine.add(st.claim);me=st.claim;LS.set('study_me',me);gate='app';st.tab='today';st.dirty=false;st.draftKey='';toast('이 기기에 내 이름을 연결했습니다.');paint();return}
   if(e.target.id!=='joinForm')return;
