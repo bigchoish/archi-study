@@ -158,6 +158,11 @@ tr.cur td{background:var(--red-soft)}
 .tb .nx{display:block;margin-top:6px;font-size:13px;color:var(--ink)}.tb .nx b{color:var(--red)}
 label.chip{display:inline-flex;align-items:center}
 @media(max-width:600px){.wdl{grid-template-columns:minmax(0,1fr)}}
+.gsel{display:grid;grid-template-columns:repeat(4,1fr);border:1.5px solid var(--line)}
+.gsel button{border:0;border-right:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:13px;padding:6px 0;min-height:38px;cursor:pointer}
+.gsel button:last-child{border-right:0}
+.gsel button.on{background:var(--ink);color:var(--card)}
+.gtask{border-top:1.5px solid var(--line);margin-top:14px}
 </style>
 </head>
 <body>
@@ -507,26 +512,22 @@ function vSetup(){
 /* ---------- 가채점·오답노트·플래너·일정 ---------- */
 // 평가 항목: 2007 출제기준 평가요소 [공식·권고] / 비율·감점: [추정] (가채점표 문서와 같은 값)
 // tag: law=법규, room=실·시설 구성, flow=동선·피난, struct=구조
-const RUB={
- 1:{'배치계획':[['조건 해석·법규',30,'건축선, 대지경계선 이격, 보호수·문화재 등 제약 영역, 일조','law'],['시설 배치·외부공간',25,'요구 시설 전부 배치, 크기, 시설 간 관계, 방위·조망','room'],['동선 계획',20,'차량·보행 분리, 진입 위치, 주차·장애인 주차, 서비스·하역 동선','flow'],['레벨·지형 처리',10,'등고선, 시설별 레벨, 경사로 기울기'],['표현·완성도',15,'치수, 레벨, 시설명, 방위표, 축척, 범례']],
-    '대지분석·조닝':[['법규 적용 정확성',40,'건축선 후퇴, 정북 일조 사선, 높이 제한, 건폐율, 인접대지 이격','law'],['결과 영역·수치',25,'최대 건축가능영역 형태, 면적, 층수·높이 결과값'],['계획 조건 반영',15,'지형, 지하수위, 공동구·장애물 등 문제지 제약','room'],['표현',20,'제한선 종류별 표기, 치수, 레벨, 단면 표시']],
-    '대지단면':[['조건 해석·법규',30,'건축선, 이격, 높이·사선 제한','law'],['절토·성토 균형과 배수',25,'절·성토량 균형, 옹벽·법면, 배수 방향'],['시설·레벨',20,'시설별 레벨, 요구 시설 배치','room'],['동선',10,'진입, 경사로 기울기','flow'],['표현',15,'레벨, 치수, 지반선 표기']],
-    '지형계획':[['조건 해석·법규',30,'건축선, 이격, 보존 영역','law'],['등고선 조정과 우수 처리',25,'등고선 조정 범위, 우수 흐름, 배수'],['시설·레벨',20,'시설별 레벨, 요구 시설 배치','room'],['동선',10,'진입, 경사로 기울기','flow'],['표현',15,'등고선 표기, 레벨, 치수']],
-    '대지주차':[['조건 해석·법규',30,'주차 관련 법규, 이격, 진출입 제한','law'],['주차 대수·면적',25,'요구 대수, 주차 구획 크기, 장애인 주차','room'],['차량·보행 동선',20,'차로 너비, 회전, 보차 분리','flow'],['레벨',10,'램프 기울기, 레벨 차'],['표현',15,'구획 번호, 치수, 동선 표시']]},
- 2:{'평면설계':[['대지·설계조건 해석과 법규',20,'건축선·이격거리, 건폐율·용적률, 주차 대수, 장애인 출입·화장실, 문제지 특수 조건','law'],['실 구성(수·위치·면적)',30,'요구 실 전부, 층별 배치 지시, 면적 허용 오차, 실 간 인접 조건','room'],['동선·조닝',25,'주·부출입 분리, 공용·사용자 영역, 코어 위치, 직통계단 보행거리','flow'],['구조 모듈·층간 정합',10,'기둥 그리드, 상하층 기둥·코어·샤프트 일치','struct'],['표현·도면작성요령',15,'실명, 면적, 치수, 창호, 기둥, 외부 주차·조경, 단면 지시선']]},
- 3:{'단면설계':[['층고·천장고·레벨 산정',25,'층고, 천장고, 바닥 레벨'],['구조체(기초·보·슬래브)',20,'기초, 보 춤, 슬래브 두께','struct'],['방수·단열·마감 상세',20,'방수층, 단열재 위치, 마감'],['지시 요소(계단·EV 피트·옥상)',15,'문제지가 지시한 요소'],['치수·레벨·재료 표기',20,'치수선, 레벨, 재료명']],
-    '구조계획':[['모듈·기둥 배치',25,'모듈, 기둥 위치'],['보·슬래브 체계',30,'스팬, 캔틸레버, 보 연결','struct'],['내력벽·코어·전이 처리',15,'코어, 내력벽, 전이보'],['기존 구조 활용·철거 판단',10,'기존 부재 처리'],['부재 표기·범례',20,'부재 기호, 범례']],
-    '설비계획':[['천장 모듈·기구 배치',30,'천장 모듈, 조명·디퓨저'],['덕트·배관 경로와 간섭',30,'덕트 경로, 보와의 간섭'],['샤프트·기계실 위치',20,'샤프트, 기계실'],['범례·표기',20,'범례, 기호']],
-    '지붕설계':[['물매·배수 방향·드레인',30,'물매, 배수 방향, 드레인 수'],['방수 상세',25,'방수층, 파라펫'],['옥탑 설비 배치',20,'옥탑, 설비 기기'],['표현',25,'치수, 레벨, 물매 표기']],
-    '계단설계':[['레벨 조정과 계단 치수',30,'단높이·단너비, 계단참, 레벨'],['피난(직통계단·피난계단·경사로)',30,'직통계단 수·보행거리, 경사로 1:8','flow'],['코어 구성(EV·안전지대)',20,'EV, 안전지대'],['표현',20,'치수, 레벨, UP/DN 표기']]}};
-const EXT1=['대지단면','지형계획','대지주차'];
-const FAULTS=[ // [key, 라벨, 적용 교시, 처리]
- ['inc','미완성(도면 일부 공란, 층 누락)',[1,2,3],'과제 상한 40%'],
- ['wrong','지시와 다른 과제 수행(축척·층·방위 오독)',[1,2,3],'과제 상한 30%'],
- ['viol','건축선·대지경계선·제한선 침범',[1,2],'법규 항목 0점'],
- ['miss','요구 실·시설 누락',[1,2],'건당 실 구성 점수 1/3 감점'],
- ['stair','직통계단 보행거리·개수 위반',[2,3],'동선·피난 항목 0점'],
- ['struct','구조 불성립(지지 없는 보, 기둥 어긋남)',[2,3],'구조 항목 절반']];
+/* 교시별 실제 출제 과제(2020~2026 기출) · 항목·배점은 가채점표 문서 기준 */
+const TASKS={
+ 1:[{n:'배치계획',max:60,items:[['조닝·시설 배치',18,'요구 시설 전부, 시설 크기, 시설 간 인접 조건, 마당·외부공간과 건물의 관계','room'],['이격·법규',10,'건축선·대지경계선·보호수림대 이격, 건물 간 이격, 용도지역 경계 조건','law'],['동선',14,'주차장 진입 가능 여부, 보차 분리, 주보행로, 서비스·비상차량 동선'],['지형·레벨',10,'등고선 조정, 시설별 계획레벨, 건물 1층 바닥높이, 주보행로 경사로·계단 표현'],['도면작성요령',8,'시설 명칭, 외곽 치수, 이격거리, 레벨 표기, 선 종류 구분, 축척']]},
+    {n:'대지분석·대지주차',max:40,items:[['법규 제한 적용',12,'건축선 후퇴, 인접대지 이격, 정북 일조 사선, 가로구역 높이, 도로 가중평균 높이 등 지문 조건','law'],['건축가능영역·규모',10,'층별 영역, 층수, 건폐율·용적률, 층별 면적과 건축개요 수치의 일치'],['주차계획',10,'주차 대수, 주차 방식, 차량 진입 동선, 장애인 주차, 램프 연결'],['표현',8,'배치도·단면도, 제한선 구분, 선 굵기, 치수, 개요표']]}],
+ 2:[{n:'평면설계',max:100,items:[['주제·현황 조건 해석',15,'계획 주제 반영, 도로·기존 건물·수목·레벨 등 대지 현황 반영, 지문 계획 조건 누락 여부','law'],['매스·조닝',20,'전체 매스 형태, 층별 기능 분리, 공용·전용 영역 구분, 외부공간 연계'],['실 구성',20,'요구 실 전부, 실 위치, 실별 면적(지문 허용오차 우선, 없으면 ±10% [추정])','room'],['동선·기능 연계',20,'주출입·부출입, 짧은 동선, 서비스 동선 분리, 무장애 동선, 실 간 인접 조건'],['구조·코어·피난',15,'구조 그리드, 계단·승강기·화장실 코어 위치, 보행거리, 직통계단 개수','flow struct'],['도면작성요령',10,'실명·면적 표기, 치수, 벽체·개구부 표현, 축척, 지문이 요구한 도면만 작도']]}],
+ 3:[{n:'단면설계·설비계획',max:60,items:[['단면 구성',14,'층고·천장고·각층 레벨, G.L·F.L 표기, G.L에서 파라펫 상단까지 치수, 지문 높이 조건'],['구조체·기초·지붕',12,'보·슬래브·벽 표현, 기초 형식, 지붕 형태와 물매, 파라펫','struct'],['계단·수직요소',8,'계단 단높이·단너비·계단참, 난간, 경사로, 승강기','flow'],['부분단면 상세',8,'지문이 지정한 부분의 방수·단열·마감'],['설비 통합',12,'덕트·배관 경로와 천장 속 공간, EHP·FCU·환기유닛 위치, 채광·자연환기·루버'],['도면작성요령',6,'실명, 치수, 레벨, 재료 표기, 선 구분, 축척']]},
+    {n:'구조계획',max:40,items:[['구조 모듈 계획',9,'스팬과 그리드 간격, 지문의 모듈·무주공간 조건'],['부재 배치',22,'기둥 개수·위치, 큰보 방향·간격, 데크플레이트 방향, 작은보 방향, 코어벽 솔리드 표현, 외곽보 실선','struct'],['도면작성요령·가독성',9,'부재 기호와 일람, 치수, 선 구분, 범례']]}]};
+const GL=[['A','상',1],['B','중',.6],['C','하',.3],['D','누락',0]];
+const GV=Object.fromEntries(GL.map(x=>[x[0],x[2]]));
+const FAULTS=[ // [key, 라벨, 적용 교시, 처리, 대상 항목 표시]
+ ['inc','미완성(도면 일부 공란, 층 누락)',[1,2,3],'과제 상한 40%',''],
+ ['wrong','지시와 다른 과제 수행(축척·층·방위 오독)',[1,2,3],'과제 상한 30%',''],
+ ['viol','건축선·대지경계선·제한선 침범',[1,2],'법규 항목 0점','law'],
+ ['miss','요구 실·시설 누락',[1,2],'건당 실 구성 점수 1/3 감점','room'],
+ ['stair','직통계단 보행거리·개수 위반',[2,3],'동선·피난 항목 0점','flow'],
+ ['struct','구조 불성립(지지 없는 보, 기둥 어긋남)',[2,3],'구조 항목 절반','struct']];
 const FIVE=['문제지의 요구 실·시설 목록에 하나씩 체크했는가','건축선, 이격거리, 사선 제한선을 도면에 그렸는가','층별 기둥·코어 위치가 상하로 맞는가','축척, 방위표, 도면명, 주요 치수와 레벨이 있는가','도면작성요령의 표기 항목을 빠짐없이 그렸는가'];
 const REASONS=['조건 오독','법규 미적용','시간 부족','표현 누락','기타'];
 const KINDS=['접수','공고','시험','발표','서류','기타'];
@@ -550,22 +551,29 @@ const waitCard=()=>X.err?`<div class="card"><h2>불러오지 못했습니다</h2
 const notReady=()=>`<div class="card"><h2>서버 준비 전</h2><p class="muted">이 기능에 필요한 데이터베이스 표가 아직 만들어지지 않았습니다. 관리자가 서버 설정을 마치면 바로 쓸 수 있습니다.</p></div>`;
 
 /* 채점 계산 */
-function rubric(f){return (RUB[f.period]||{})[f.type]||[]}
-function gradeCalc(f){const rows=rubric(f),notes=[];
-  const it=rows.map((r,i)=>{const v=Number(f.items[i]);return Math.max(0,Math.min(r[1],isFinite(v)?v:0))});
-  const has=k=>FAULTS.find(x=>x[0]===k)[2].includes(f.period);
-  rows.forEach((r,i)=>{
-    if(r[3]==='law'&&f.f.viol&&has('viol')){if(it[i])notes.push(`${r[0]} 0점(침범)`);it[i]=0}
-    if(r[3]==='room'&&f.f.miss>0&&has('miss')){const c=Math.min(it[i],r[1]/3*f.f.miss);if(c)notes.push(`${r[0]} −${+c.toFixed(1)}(누락 ${f.f.miss}건)`);it[i]-=c}
-    if(r[3]==='flow'&&f.f.stair&&has('stair')){if(it[i])notes.push(`${r[0]} 0점(계단)`);it[i]=0}
-    if(r[3]==='struct'&&f.f.struct&&has('struct')){const c=it[i]/2;if(c)notes.push(`${r[0]} 절반(구조)`);it[i]-=c}});
-  let pct=it.reduce((a,b)=>a+b,0);
-  if(f.f.inc&&pct>40){notes.push('미완성 → 상한 40%');pct=40}
-  if(f.f.wrong&&pct>30){notes.push('과제 오독 → 상한 30%');pct=30}
-  pct=Math.round(pct*10)/10;const max=Math.max(1,Math.min(100,Number(f.max)||100));
-  return {it,pct,pts:Math.round(pct*max)/100,max,notes}}
-const defMax=p=>p===2?100:50;
-function newForm(p=1){return {date:today(),period:p,type:Object.keys(RUB[p])[0],title:'',max:defMax(p),minutes:'',over:false,items:[],f:{inc:false,wrong:false,viol:false,miss:0,stair:false,struct:false},note:''}}
+const r1=v=>Math.round(v*10)/10;
+const hasTag=(r,t)=>(r[3]||'').split(' ').includes(t);
+const defF=()=>({inc:false,wrong:false,viol:false,miss:0,stair:false,struct:false});
+function faultsFor(p,d){return FAULTS.filter(x=>x[2].includes(p)&&(!x[4]||d.items.some(r=>hasTag(r,x[4]))))}
+function taskCalc(p,ti,t){const d=TASKS[p][ti],mx=Math.max(1,Math.min(100,Number(t.max)||d.max)),k=mx/d.max,notes=[],fs=faultsFor(p,d).map(x=>x[0]);
+  const full=d.items.map(r=>r[1]*k);
+  const it=d.items.map((r,i)=>{const g=GV[t.g[i]];return g==null?0:full[i]*g});
+  const unj=d.items.filter((r,i)=>GV[t.g[i]]==null).length;
+  d.items.forEach((r,i)=>{
+    if(hasTag(r,'law')&&t.f.viol&&fs.includes('viol')){if(it[i])notes.push(`${r[0]} 0점(침범)`);it[i]=0}
+    if(hasTag(r,'room')&&t.f.miss>0&&fs.includes('miss')){const c=Math.min(it[i],full[i]/3*t.f.miss);if(c)notes.push(`${r[0]} −${r1(c)}(누락 ${t.f.miss}건)`);it[i]-=c}
+    if(hasTag(r,'flow')&&t.f.stair&&fs.includes('stair')){if(it[i])notes.push(`${r[0]} 0점(계단)`);it[i]=0}
+    if(hasTag(r,'struct')&&t.f.struct&&fs.includes('struct')){const c=it[i]/2;if(c)notes.push(`${r[0]} 절반(구조)`);it[i]-=c}});
+  let pts=it.reduce((a,b)=>a+b,0);
+  if(t.f.inc&&pts>mx*.4){notes.push('미완성 → 상한 40%');pts=mx*.4}
+  if(t.f.wrong&&pts>mx*.3){notes.push('지시와 다른 수행 → 상한 30%');pts=mx*.3}
+  return {d,it,full,pts:r1(pts),max:mx,notes,unj}}
+function periodCalc(f){const ts=f.tasks.map((t,ti)=>taskCalc(f.period,ti,t));
+  const pts=ts.reduce((a,c)=>a+c.pts,0),max=ts.reduce((a,c)=>a+c.max,0);
+  return {ts,pts:r1(pts),max,score:max?r1(pts/max*100):0,unj:ts.reduce((a,c)=>a+c.unj,0)}}
+const newTasks=p=>TASKS[p].map(d=>({max:d.max,g:d.items.map(()=>''),f:defF()}));
+function newForm(p=1){return {date:today(),period:p,title:'',minutes:'',over:false,tasks:newTasks(p),note:''}}
+const isV2=s=>Array.isArray(s.items)&&s.items.length>0&&s.items[0]&&typeof s.items[0]==='object'&&'task' in s.items[0];
 const G={who:null,form:null,edit:null,wform:null,wedit:null,all:false,del:null};
 function sessionsOf(uid,a,b){const m={1:new Set(),2:new Set(),3:new Set()},sum={1:[0,0],2:[0,0],3:[0,0]};let over=0;
   X.scores.forEach(s=>{if(s.member_id!==uid||s.date<a||s.date>b)return;m[s.period].add(s.date);
@@ -575,36 +583,41 @@ function sessionsOf(uid,a,b){const m={1:new Set(),2:new Set(),3:new Set()},sum={
 
 /* 화면: 가채점 */
 function whoChips(cur,act){return `<div class="chips" role="group" aria-label="스터디원">${[...members.keys()].map(u=>`<button class="chip ${u===cur?'on':''}" aria-pressed="${u===cur}" data-act="${act}" data-uid="${esc(u)}"><span class="pen" style="display:inline-block;width:10px;height:10px;margin-right:6px;background:${pen(u)}"></span>${esc(nameOf(u))}${u===me?' (나)':''}</button>`).join('')}</div>`}
-function gResult(f){const c=gradeCalc(f),ok=c.pct>=60;
-  return `<div class="gres"><div><small class="muted">과제 득점률</small><div class="v num" style="color:${ok?'var(--ink)':'var(--red)'}">${c.pct}<small>%</small></div>
-    <small class="muted">문제지 배점 ${c.max}점 중 <b class="num">${c.pts}</b>점</small></div>
-    <div style="flex:1;min-width:160px"><small class="muted">60% 선 ${ok?'통과':'미달 · '+(Math.round((60-c.pct)*10)/10)+'%p 부족'}</small>
-    <div class="hbar gline" style="margin-top:6px"><i style="width:${c.pct}%;background:${ok?pen(me):'var(--red)'}"></i><b style="left:60%"></b></div>
-    ${c.notes.length?`<p class="muted" style="margin:6px 0 0;font-size:13px">적용: ${esc(c.notes.join(' · '))}</p>`:''}</div></div>`}
-function vGradeForm(){const f=G.form,rows=rubric(f),ext=f.period===1&&EXT1.includes(f.type);
-  const items=rows.map((r,i)=>`<tr><td><b>${esc(r[0])}</b>${r[2]?`<br><span class="muted" style="font-size:13px">${esc(r[2])}</span>`:''}</td><td class="n"><input class="gi" id="g_i${i}" type="number" inputmode="decimal" min="0" max="${r[1]}" step="0.5" value="${esc(f.items[i]??'')}" aria-label="${esc(r[0])} 점수"> / ${r[1]}</td></tr>`).join('');
-  const faults=FAULTS.filter(x=>x[2].includes(f.period)).map(([k,l,,how])=>k==='miss'
-    ?`<label class="gf"><span>${esc(l)} <span class="muted">· ${esc(how)}</span></span><input id="g_f_miss" type="number" min="0" max="9" value="${esc(f.f.miss||0)}" style="width:72px" aria-label="누락 건수"></label>`
-    :`<label class="gf"><span><input type="checkbox" id="g_f_${k}" ${f.f[k]?'checked':''}> ${esc(l)}</span><span class="muted">${esc(how)}</span></label>`).join('');
+function gResult(f){const c=periodCalc(f),ok=c.score>=60,notes=c.ts.flatMap(t=>t.notes.map(n=>(c.ts.length>1?t.d.n+': ':'')+n));
+  return `<div class="gres"><div><small class="muted">${f.period}교시 가채점</small><div class="v num" style="color:${ok?'var(--ink)':'var(--red)'}">${c.score}<small>점</small></div>
+    <small class="muted">${c.ts.map(t=>`${esc(t.d.n)} <b class="num">${t.pts}</b>/${t.max}`).join(' · ')}</small></div>
+    <div style="flex:1;min-width:160px"><small class="muted">합격선 60점 ${ok?'통과':'미달 · '+r1(60-c.score)+'점 부족'}${c.max!==100?` · 배점 합 ${c.max}점을 100점으로 환산`:''}</small>
+    <div class="hbar gline" style="margin-top:6px"><i style="width:${Math.min(100,c.score)}%;background:${ok?pen(me):'var(--red)'}"></i><b style="left:60%"></b></div>
+    ${c.unj?`<p class="muted" style="margin:6px 0 0;font-size:13px">판정하지 않은 항목 ${c.unj}개는 0점으로 계산했습니다.</p>`:''}
+    ${notes.length?`<p class="muted" style="margin:6px 0 0;font-size:13px">적용: ${esc(notes.join(' · '))}</p>`:''}</div></div>`}
+function vTask(f,ti){const t=f.tasks[ti],c=taskCalc(f.period,ti,t),d=c.d,multi=TASKS[f.period].length>1;
+  const rows=d.items.map((r,i)=>`<tr><td><b>${esc(r[0])}</b><br><span class="muted" style="font-size:13px">${esc(r[2])}</span></td>
+    <td><div class="gsel" role="radiogroup" aria-label="${esc(r[0])} 판정">${GL.map(([k,l])=>`<button role="radio" aria-checked="${t.g[i]===k}" class="${t.g[i]===k?'on':''}" data-act="g_gr" data-t="${ti}" data-i="${i}" data-g="${k}">${l}</button>`).join('')}</div>
+    <div class="muted num" style="font-size:13px;margin-top:4px;text-align:right">${r1(c.it[i])} / ${r1(c.full[i])}</div></td></tr>`).join('');
+  const fs=faultsFor(f.period,d).map(([k,l,,how])=>k==='miss'
+    ?`<label class="gf"><span>${esc(l)} <span class="muted">· ${esc(how)}</span></span><input id="g_fm_${ti}" type="number" min="0" max="9" value="${esc(t.f.miss||0)}" style="width:72px" aria-label="누락 건수"></label>`
+    :`<label class="gf"><span><input type="checkbox" id="g_f_${ti}_${k}" ${t.f[k]?'checked':''}> ${esc(l)}</span><span class="muted">${esc(how)}</span></label>`).join('');
+  return `<div class="gtask"><div class="head" style="margin:14px 0 8px"><h3 style="margin:0">${multi?`제${ti+1}과제 `:''}${esc(d.n)}</h3>
+     <label class="muted" style="font-size:13px">배점 <input id="g_max_${ti}" class="gi" type="number" min="1" max="100" value="${esc(t.max)}" aria-label="${esc(d.n)} 문제지 배점"> 점</label></div>
+   <div class="scroll"><table><tr><th>평가 항목 · 체크 포인트</th><th style="width:210px">판정 / 점수 [추정]</th></tr>${rows}</table></div>
+   <h3 style="font-size:14px">치명적 오류 [추정]</h3><div class="gfs">${fs}</div>
+   <p class="muted num" style="margin:6px 0 0;text-align:right">${esc(d.n)} 소계 <b style="color:var(--ink)">${c.pts}</b> / ${c.max}점</p></div>`}
+function vGradeForm(){const f=G.form;
   return `<div class="card gform"><div class="head"><h2>${G.edit?'가채점 고치기':'가채점 입력'} <span class="tag">A-401</span></h2><input type="date" id="g_date" value="${esc(f.date)}" max="${today()}" aria-label="연습 날짜"></div>
    <div class="seg" style="grid-template-columns:repeat(3,1fr)" role="radiogroup" aria-label="교시">${[1,2,3].map(p=>`<button role="radio" aria-checked="${f.period===p}" class="${f.period===p?'on':''}" data-act="g_per" data-p="${p}">${p}교시</button>`).join('')}</div>
-   <h3>과제 유형</h3><div class="chips">${Object.keys(RUB[f.period]).map(t=>`<button class="chip ${t===f.type?'on':''}" aria-pressed="${t===f.type}" data-act="g_type" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>
-   <div class="form2" style="margin-top:12px"><label>과제명·회차<input id="g_title" maxlength="100" value="${esc(f.title)}" placeholder="예: 모의 3회 근린생활시설"></label>
-    <label>문제지 배점(점)<input id="g_max" type="number" min="1" max="100" value="${esc(f.max)}"></label>
-    <label>걸린 시간(분)<input id="g_min" type="number" min="0" max="600" value="${esc(f.minutes)}" placeholder="예: 95"></label>
-    <label style="align-content:end"><span><input type="checkbox" id="g_over" ${f.over?'checked':''}> 제한 시간 초과</span></label></div>
-   <h3>항목별 점수 <span class="muted" style="font-weight:400">· 과제 100% 기준</span></h3>
-   <div class="scroll"><table><tr><th>평가 항목 [공식·권고]</th><th style="width:150px">점수 / 비율 [추정]</th></tr>${items}</table></div>
-   ${ext?`<p class="muted" style="margin:6px 0 0;font-size:13px">이 유형의 항목 비율은 가채점표의 '같은 틀로 채점' 설명에 맞춰 앱에서 나눈 값입니다.</p>`:''}
-   <h3>공통 감점 [추정]</h3><div class="gfs">${faults}</div>
-   <p class="muted" style="margin:6px 0 0;font-size:13px">치수·레벨·실명 누락은 표현 항목 점수에서 직접 빼서 입력해 주세요.</p>
+   <p class="muted" style="margin:8px 0 0;font-size:13px">${f.period}교시 과제: ${TASKS[f.period].map(d=>`${esc(d.n)} ${d.max}점`).join(' + ')} · 문제지 배점이 다르면 과제별 배점을 고쳐 주세요.</p>
+   <div class="form2" style="margin-top:12px"><label>회차·주제<input id="g_title" maxlength="100" value="${esc(f.title)}" placeholder="예: 2026년 제2회 기출 / 모의 3회"></label>
+    <label>걸린 시간(분)<input id="g_min" type="number" min="0" max="600" value="${esc(f.minutes)}" placeholder="예: 175"></label>
+    <label style="align-content:end"><span><input type="checkbox" id="g_over" ${f.over?'checked':''}> 제한 시간(3시간) 초과</span></label></div>
+   <p class="muted" style="margin:12px 0 0;font-size:13px">항목마다 상·중·하·누락으로 판정하면 배점의 100·60·30·0%로 계산합니다 [추정]. 치수·레벨·실명 누락은 도면작성요령·표현 항목 판정에 반영해 주세요.</p>
+   ${f.tasks.map((t,ti)=>vTask(f,ti)).join('')}
    <div id="g_result">${gResult(f)}</div>
    <h3>메모</h3><textarea id="g_note" maxlength="1000" placeholder="잘된 점, 시간 배분 등">${esc(f.note)}</textarea>
    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn red" data-act="g_save">${G.edit?'고친 내용 저장':'가채점 저장'}</button>${G.edit?'<button class="btn ghost" data-act="g_cancel">취소</button>':''}</div></div>`}
 function wForm(){const w=G.wform;
   return `<div class="card gform" id="wformcard" style="margin-top:16px"><h2>${G.wedit?'오답 고치기':'오답 추가'} <span class="tag">오답노트</span></h2>
    <div class="form2" style="margin-top:12px"><label>연습일<input type="date" id="w_date" value="${esc(w.date)}" max="${today()}"></label>
-    <label>교시·과제<span style="display:flex;gap:6px"><select id="w_period" aria-label="교시">${[1,2,3].map(p=>`<option value="${p}" ${w.period==p?'selected':''}>${p}교시</option>`).join('')}</select><input id="w_type" maxlength="30" value="${esc(w.task_type)}" placeholder="과제 유형" style="flex:1"></span></label></div>
+    <label>교시·과제<span style="display:flex;gap:6px"><select id="w_period" aria-label="교시">${[1,2,3].map(p=>`<option value="${p}" ${w.period==p?'selected':''}>${p}교시</option>`).join('')}</select><input id="w_type" maxlength="30" value="${esc(w.task_type)}" placeholder="과제" list="w_tasks" style="flex:1"><datalist id="w_tasks">${[...new Set(Object.values(TASKS).flat().map(d=>d.n))].map(n=>`<option value="${esc(n)}">`).join('')}</datalist></span></label></div>
    <h3>문제 조건</h3><textarea id="w_cond" maxlength="500" placeholder="틀린 부분과 관련된 문제지 조건을 그대로">${esc(w.cond)}</textarea>
    <h3>내 답</h3><textarea id="w_mine" maxlength="500" placeholder="도면에서 내가 그린 내용">${esc(w.mine)}</textarea>
    <h3>틀린 이유</h3><div class="chips">${REASONS.map(r=>`<button class="chip ${w.reason===r?'on':''}" aria-pressed="${w.reason===r}" data-act="w_reason" data-r="${esc(r)}">${esc(r)}</button>`).join('')}</div>
@@ -630,26 +643,30 @@ function vGrade(){
   const five=`<div class="card" style="margin-top:16px"><h2>제출 전 5분 점검 <span class="tag">체크리스트</span></h2><ul class="five">${FIVE.map(x=>`<li>${esc(x)}</li>`).join('')}${reps.map(w=>`<li class="rep">${esc(w.next_check)} <span class="muted">(반복 ${w.repeat}회)</span></li>`).join('')}</ul>
     <p class="muted" style="margin:6px 0 0;font-size:13px">${me?'두 번 이상 반복한 내 오답의 \'다음 연습 체크\'가 아래에 붙습니다.':'내 이름을 연결하면 내 반복 오답이 여기에 붙습니다.'}</p></div>`;
   const mineS=X.scores.filter(s=>s.member_id===who);
-  const hist=mineS.slice(0,60).map(s=>{const ask=G.del==='s'+s.id,nw=X.wrongs.filter(w=>w.score_id===s.id).length;
-    return `<tr><td class="n">${esc(s.date.slice(2))}</td><td>${s.period}교시 ${esc(s.task_type)}${s.title?`<br><span class="muted" style="font-size:13px">${esc(s.title)}</span>`:''}</td>
-     <td class="n" style="${s.pct<60?'color:var(--red)':''}">${+s.pct}%</td><td class="n">${Math.round(s.pct*s.max_points)/100}/${+s.max_points}</td><td class="n">${s.minutes??'-'}${s.over_time?' 초과':''}</td>
+  const hist=mineS.slice(0,60).map(s=>{const ask=G.del==='s'+s.id,nw=X.wrongs.filter(w=>w.score_id===s.id).length,v2=isV2(s);
+    const what=v2?`${s.period}교시<br><span class="muted" style="font-size:13px">${s.items.map(x=>`${esc(x.task)} ${+x.pts}/${+x.max}`).join(' · ')}</span>`:`${s.period}교시 ${esc(s.task_type)} <span class="muted" style="font-size:13px">(이전 방식)</span>`;
+    const sc=v2?`${+s.pct}점`:`${+s.pct}%`;
+    return `<tr><td class="n">${esc(s.date.slice(2))}</td><td>${what}${s.title?`<br><span class="muted" style="font-size:13px">${esc(s.title)}</span>`:''}</td>
+     <td class="n" style="${s.pct<60?'color:var(--red)':''}">${sc}</td><td class="n">${s.minutes??'-'}${s.over_time?' 초과':''}</td>
      <td>${own?(ask?`<button class="linkbtn" style="margin:0" data-act="s_delok" data-id="${esc(s.id)}">삭제 확인</button> <button class="linkbtn" style="margin:0" data-act="x_cancel">취소</button>`
-       :`<button class="linkbtn" style="margin:0" data-act="s_edit" data-id="${esc(s.id)}">고치기</button> <button class="linkbtn" style="margin:0" data-act="s_wrong" data-id="${esc(s.id)}">오답${nw?` ${nw}`:''} +</button> <button class="linkbtn" style="margin:0" data-act="s_del" data-id="${esc(s.id)}">삭제</button>`):(nw?`<span class="muted">오답 ${nw}</span>`:'')}</td></tr>`}).join('');
+       :`${v2?`<button class="linkbtn" style="margin:0" data-act="s_edit" data-id="${esc(s.id)}">고치기</button> `:''}<button class="linkbtn" style="margin:0" data-act="s_wrong" data-id="${esc(s.id)}">오답${nw?` ${nw}`:''} +</button> <button class="linkbtn" style="margin:0" data-act="s_del" data-id="${esc(s.id)}">삭제</button>`):(nw?`<span class="muted">오답 ${nw}</span>`:'')}</td></tr>`}).join('');
   const ws=X.wrongs.filter(w=>w.member_id===who&&(G.all||!w.resolved));
   const cnt={};X.wrongs.filter(w=>w.member_id===who).forEach(w=>cnt[w.reason]=(cnt[w.reason]||0)+w.repeat);
   const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1]);
   return `<div class="cols"><div>${me?vGradeForm():`<div class="card"><h2>둘러보기 중</h2><p class="muted">내 이름을 연결하면 가채점을 기록할 수 있습니다.</p><button class="btn red" data-act="backpick">내 이름 연결하기</button></div>`}${five}</div>
   <div><div class="card"><div class="head" style="margin-bottom:10px"><h2>가채점 기록</h2></div>${whoChips(who,'g_who')}
-    ${mineS.length?`<div class="scroll" style="margin-top:12px"><table><tr><th>날짜</th><th>과제</th><th>득점률</th><th>환산</th><th>분</th><th></th></tr>${hist}</table></div>`:`<p class="muted" style="margin-top:12px">아직 가채점 기록이 없습니다.</p>`}</div>
+    ${mineS.length?`<div class="scroll" style="margin-top:12px"><table><tr><th>날짜</th><th>교시·과제</th><th>점수</th><th>분</th><th></th></tr>${hist}</table></div>`:`<p class="muted" style="margin-top:12px">아직 가채점 기록이 없습니다.</p>`}</div>
    <div class="card" style="margin-top:16px"><div class="head" style="margin-bottom:6px"><h2>오답노트 <span class="tag">${ws.length}건</span></h2>
      <span style="display:flex;gap:6px;flex-wrap:wrap"><button class="chip ${G.all?'':'on'}" data-act="w_all" data-v="0">안 푼 것</button><button class="chip ${G.all?'on':''}" data-act="w_all" data-v="1">전체</button>${own?'<button class="btn sm" data-act="w_new">+ 오답 추가</button>':''}</span></div>
      ${top.length?`<p class="muted" style="margin:0">자주 틀린 이유: ${top.slice(0,3).map(([k,v])=>`${esc(k)} ${v}회`).join(' · ')}</p>`:''}</div>
    ${G.wform&&own?wForm():''}<div class="feed" style="margin-top:12px">${ws.map(wCard).join('')||'<p class="muted">표시할 오답이 없습니다.</p>'}</div></div></div>
   <div class="card" style="margin-top:16px"><h2>채점 기준의 근거</h2><ul class="muted" style="margin:8px 0 0;padding-left:18px;font-size:14px">
-   <li>[공식] 과목당 100점 만점, 60점 이상 합격 — 건축사법 시행령 제11조</li>
-   <li>[공식·권고] 평가 항목 — 2007년 건설교통부 출제기준의 평가요소</li>
-   <li>[추정] 항목별 비율과 공통 감점 — 공개된 배점표가 없어 수험가 통설로 정한 연습용 값입니다. 실제 점수 예측이 아니라 60점 선을 넘는 답안인지 가르는 잣대로 써 주세요.</li>
-   <li>교시 환산점은 같은 교시 기록의 (환산 점수 합 ÷ 문제지 배점 합)으로 계산합니다.</li></ul></div>`}
+   <li>[공식] 과목(교시)당 100점 만점, 60점 이상 합격 — 건축사법 시행령 제11조</li>
+   <li>[기출] 교시별 과제 구성 — 2020~2026년 공개 회차는 모두 1교시 배치계획 + 대지분석·대지주차, 2교시 평면설계, 3교시 단면설계·설비계획 + 구조계획이었습니다(한솔아카데미 기출문제 게시판의 회차별 과제명 기준).</li>
+   <li>[추정] 과제 배점 60·40 — 2014년 대한건축사협회 공개 문제지(배치계획 60·대지분석 40)와 학원 모의고사 기준입니다. 실제 배점은 매회 문제지에 적히므로 문제지 값으로 고쳐 씁니다.</li>
+   <li>[추정] 항목별 배점, 상·중·하·누락 100·60·30·0%, 치명적 오류 처리 — 공개된 공식 배점표가 없어 정한 연습용 값입니다. 구조계획 9·22·9는 학원 모의고사 채점 기준입니다.</li>
+   <li>[앱 판단] 2교시에는 법규 항목이 따로 없어 침범 감점은 '주제·현황 조건 해석'에, 계단·구조 감점은 '구조·코어·피난'에 적용합니다.</li>
+   <li>공개된 모범답안은 학원이 만든 여러 대안 중 하나이며 협회 공식 답안이 아닙니다. 점수는 실제 점수 예측이 아니라 60점 선을 넘는 답안인지 가르는 잣대로 써 주세요.</li></ul></div>`}
 
 /* 화면: 플래너·일정 */
 const P={who:null,ev:null,pl:null};
@@ -701,30 +718,33 @@ function evBell(){const out=[],now=Date.now();X.events.forEach(e=>{const at=Date
 /* 쓰기 */
 async function xdo(p,ok){const {error}=await p;if(error){toast('저장하지 못했습니다: '+errMsg(error));return false}
   try{await loadExtra()}catch(e){}if(ok)toast(ok);paint();return true}
-function scoreRow(){const f=G.form,c=gradeCalc(f);
-  return {member_id:me,date:f.date||today(),period:f.period,task_type:f.type,title:f.title.slice(0,100),max_points:c.max,
-    items:rubric(f).map((r,i)=>({name:r[0],max:r[1],score:c.it[i],raw:Number(f.items[i])||0})),faults:f.f,pct:c.pct,
+function scoreRow(){const f=G.form,c=periodCalc(f);
+  return {member_id:me,date:f.date||today(),period:f.period,task_type:TASKS[f.period].map(d=>d.n).join('+').slice(0,30),title:f.title.slice(0,100),max_points:100,
+    items:c.ts.map((t,ti)=>({task:t.d.n,max:t.max,pts:t.pts,items:t.d.items.map((r,i)=>({name:r[0],max:r1(t.full[i]),grade:f.tasks[ti].g[i]||'',score:r1(t.it[i])})),faults:f.tasks[ti].f})),
+    faults:{v:2},pct:Math.min(100,c.score),
     minutes:f.minutes===''?null:Math.max(0,Math.min(600,Math.round(Number(f.minutes)||0))),over_time:!!f.over,note:f.note.slice(0,1000),updated:new Date().toISOString()}}
-function newWrong(s){return {date:s?.date||today(),period:s?.period||1,task_type:s?.task_type||'',score_id:s?.id||null,cond:'',mine:'',reason:'조건 오독',reason_note:'',basis:'',fix:'',next_check:''}}
+function weakTask(s){if(!s)return '';if(!isV2(s))return s.task_type||'';return [...s.items].sort((a,b)=>a.pts/a.max-b.pts/b.max)[0]?.task||''}
+function newWrong(s){return {date:s?.date||today(),period:s?.period||1,task_type:weakTask(s),score_id:s?.id||null,cond:'',mine:'',reason:'조건 오독',reason_note:'',basis:'',fix:'',next_check:''}}
 $('#view').addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,f=G.form;
   const byId=(arr,id)=>arr.find(x=>x.id===id);
-  if(a==='g_per'){const p=+b.dataset.p;if(p!==f.period){Object.assign(f,{period:p,type:Object.keys(RUB[p])[0],items:[],max:defMax(p)})}paint()}
-  if(a==='g_type'){if(f.type!==b.dataset.t){f.type=b.dataset.t;f.items=[]}paint()}
+  if(a==='g_per'){const p=+b.dataset.p;if(p!==f.period){Object.assign(f,{period:p,tasks:newTasks(p)})}paint()}
+  if(a==='g_gr'){const t=f.tasks[+b.dataset.t],i=+b.dataset.i;if(t){t.g[i]=t.g[i]===b.dataset.g?'':b.dataset.g;paint()}}
   if(a==='g_who'){G.who=b.dataset.uid;G.wform=null;paint()}
   if(a==='g_cancel'){G.edit=null;G.form=newForm();paint()}
-  if(a==='g_save'){if(!me)return;if(!rubric(f).some((r,i)=>f.items[i]!==''&&f.items[i]!=null)){toast('항목별 점수를 하나 이상 입력해 주세요.');return}
+  if(a==='g_save'){if(!me)return;if(!f.tasks.some(t=>t.g.some(g=>g))){toast('항목을 하나 이상 판정해 주세요.');return}
     b.disabled=true;const row=scoreRow();
-    const ok=await xdo(G.edit?sb.from('study_scores').update(row).eq('id',G.edit):sb.from('study_scores').insert(row),G.edit?'가채점을 고쳤습니다.':`가채점을 저장했습니다. ${row.pct}%`);
+    const ok=await xdo(G.edit?sb.from('study_scores').update(row).eq('id',G.edit):sb.from('study_scores').insert(row),G.edit?'가채점을 고쳤습니다.':`가채점을 저장했습니다. ${row.period}교시 ${row.pct}점`);
     b.disabled=false;if(ok){G.edit=null;G.form=newForm(row.period);G.who=me;paint()}}
-  if(a==='s_edit'){const s=byId(X.scores,b.dataset.id);if(!s)return;G.edit=s.id;
-    G.form={date:s.date,period:s.period,type:RUB[s.period][s.task_type]?s.task_type:Object.keys(RUB[s.period])[0],title:s.title||'',max:+s.max_points,minutes:s.minutes??'',over:s.over_time,
-      items:(s.items||[]).map(x=>x.raw??x.score),f:{inc:false,wrong:false,viol:false,miss:0,stair:false,struct:false,...(s.faults||{})},note:s.note||''};paint();scrollTo({top:0,behavior:'smooth'})}
+  if(a==='s_edit'){const s=byId(X.scores,b.dataset.id);if(!s||!isV2(s))return;G.edit=s.id;
+    const tasks=TASKS[s.period].map((d,ti)=>{const x=s.items.find(y=>y.task===d.n)||s.items[ti]||{};const byName=Object.fromEntries((x.items||[]).map(y=>[y.name,y.grade||'']));
+      return {max:x.max??d.max,g:d.items.map(r=>byName[r[0]]||''),f:{...defF(),...(x.faults||{})}}});
+    G.form={date:s.date,period:s.period,title:s.title||'',minutes:s.minutes??'',over:s.over_time,tasks,note:s.note||''};paint();scrollTo({top:0,behavior:'smooth'})}
   if(a==='s_del'||a==='w_del'){G.del=(a==='s_del'?'s':'w')+b.dataset.id;paint()}
   if(a==='e_del'){P.del=b.dataset.id;paint()}
   if(a==='x_cancel'){G.del=null;P.del=null;paint()}
   if(a==='s_delok'){G.del=null;await xdo(sb.from('study_scores').delete().eq('id',b.dataset.id),'가채점 기록을 삭제했습니다.')}
   if(a==='s_wrong'){G.wform=newWrong(byId(X.scores,b.dataset.id));G.wedit=null;paint();document.getElementById('wformcard')?.scrollIntoView({behavior:'smooth'})}
-  if(a==='w_new'){G.wform=newWrong(f&&{date:f.date,period:f.period,task_type:f.type});G.wedit=null;paint()}
+  if(a==='w_new'){G.wform=newWrong(f&&{date:f.date,period:f.period,task_type:TASKS[f.period][0].n});G.wedit=null;paint()}
   if(a==='w_cancel'){G.wform=null;G.wedit=null;paint()}
   if(a==='w_all'){G.all=b.dataset.v==='1';paint()}
   if(a==='w_reason'){G.wform.reason=b.dataset.r;paint()}
@@ -751,16 +771,17 @@ $('#view').addEventListener('click',async e=>{const b=e.target.closest('[data-ac
     const ok=await xdo(sb.from('study_plan').update({phase:w.phase.slice(0,20),goal:w.goal.slice(0,100),t1:cl(w.t1),t2:cl(w.t2),t3:cl(w.t3),memo:w.memo.slice(0,200),updated:new Date().toISOString()}).eq('week',w.week),'플래너를 고쳤습니다.');if(ok){P.pl=null;paint()}}
 });
 $('#view').addEventListener('input',e=>{const t=e.target,id=t.id||'',f=G.form,w=G.wform,v=P.ev,pl=P.pl;
-  if(/^g_i\d+$/.test(id)&&f){f.items[+id.slice(3)]=t.value;const r=document.getElementById('g_result');if(r)r.innerHTML=gResult(f);return}
-  if(f){if(id==='g_title')f.title=t.value;else if(id==='g_max'){f.max=t.value;const r=document.getElementById('g_result');if(r)r.innerHTML=gResult(f)}
-    else if(id==='g_min')f.minutes=t.value;else if(id==='g_note')f.note=t.value;
-    else if(id==='g_f_miss'){f.f.miss=Math.max(0,Math.min(9,parseInt(t.value)||0));const r=document.getElementById('g_result');if(r)r.innerHTML=gResult(f)}}
+  if(f&&/^g_max_\d$/.test(id)){const tk=f.tasks[+id.slice(6)];if(tk){tk.max=t.value;const r=document.getElementById('g_result');if(r)r.innerHTML=gResult(f)}return}
+  if(f&&/^g_fm_\d$/.test(id)){const tk=f.tasks[+id.slice(5)];if(tk){tk.f.miss=Math.max(0,Math.min(9,parseInt(t.value)||0));const r=document.getElementById('g_result');if(r)r.innerHTML=gResult(f)}return}
+  if(f){if(id==='g_title')f.title=t.value
+    else if(id==='g_min')f.minutes=t.value;else if(id==='g_note')f.note=t.value;}
   if(w){const m={w_type:'task_type',w_cond:'cond',w_mine:'mine',w_rnote:'reason_note',w_basis:'basis',w_next:'next_check',w_fix:'fix'}[id];if(m)w[m]=t.value}
   if(v){const m={e_title:'title',e_note:'note',e_source:'source'}[id];if(m)v[m]=t.value}
   if(pl){const m={p_phase:'phase',p_goal:'goal',p_t1:'t1',p_t2:'t2',p_t3:'t3',p_memo:'memo'}[id];if(m)pl[m]=t.value}});
 $('#view').addEventListener('change',e=>{const t=e.target,id=t.id||'',f=G.form,w=G.wform,v=P.ev;
+  if(f&&/^g_max_\d$/.test(id)){paint();return}
   if(f){if(id==='g_date'&&t.value)f.date=t.value;else if(id==='g_over')f.over=t.checked;
-    else if(id.startsWith('g_f_')&&t.type==='checkbox'){f.f[id.slice(4)]=t.checked;const r=document.getElementById('g_result');if(r)r.innerHTML=gResult(f)}}
+    else if(/^g_f_\d_/.test(id)&&t.type==='checkbox'){const tk=f.tasks[+id[4]];if(tk){tk.f[id.slice(6)]=t.checked;paint()}}}
   if(w){if(id==='w_date'&&t.value)w.date=t.value;if(id==='w_period')w.period=+t.value}
   if(v){if(id==='e_date')v.date=t.value;else if(id==='e_time')v.time=t.value;else if(id==='e_kind')v.kind=t.value;else if(id==='e_ver')v.verified=t.checked;
     else if(t.classList.contains('e_rem')){const m=+t.dataset.m;v.remind=t.checked?[...new Set([...v.remind,m])].sort((a,b)=>b-a):v.remind.filter(x=>x!==m);paint()}}});
