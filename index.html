@@ -145,6 +145,19 @@ tr.cur td{background:var(--red-soft)}
 @media(max-width:760px){.mcols{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:700px){.times{grid-template-columns:1fr}.cols{grid-template-columns:minmax(0,1fr)}.tb{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.tb>div:first-child{grid-column:1/-1;border-right:0;border-bottom:1px solid var(--line)}.tb .dd{font-size:34px}.form2{grid-template-columns:minmax(0,1fr)}.big .v{font-size:38px}nav button{padding:10px 12px}}
 @media(max-width:600px){table{font-size:13px}}
+.gres{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:14px;padding:12px;border:1.5px solid var(--line);background:var(--soft)}
+.gres .v{font-size:40px;line-height:1;font-weight:600}.gres .v small{font-size:16px;color:var(--mute)}
+.gline b{position:absolute;top:-4px;bottom:-4px;width:0;border-left:2px dashed var(--red)}
+.gi{width:76px;min-height:38px;padding:4px 6px;text-align:right}
+.gfs{display:grid;gap:4px}.gf{display:flex;justify-content:space-between;gap:10px;align-items:center;font-size:14px;border-bottom:1px dashed var(--hair);padding:4px 0}.gf input[type=checkbox]{min-height:0}
+.five{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:6px;font-size:15px}.five li::before{content:"☐ ";color:var(--mute)}.five li.rep{color:var(--red)}
+.wdl{margin:8px 0 0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 12px;font-size:14px}.wdl dt{color:var(--mute)}.wdl dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.wcard.done{opacity:.6}
+.evs{list-style:none;margin:8px 0 0;padding:0}.ev{display:grid;grid-template-columns:78px minmax(0,1fr);gap:12px;padding:10px 0;border-bottom:1px solid var(--hair)}.ev .dd{font-weight:600;color:var(--red);font-size:15px}
+.ev.past{opacity:.5}.ev.past .dd{color:var(--mute)}.ev.next{background:var(--red-soft);padding-left:8px;padding-right:8px}
+.tb .nx{display:block;margin-top:6px;font-size:13px;color:var(--ink)}.tb .nx b{color:var(--red)}
+label.chip{display:inline-flex;align-items:center}
+@media(max-width:600px){.wdl{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
@@ -154,6 +167,8 @@ tr.cur td{background:var(--red-soft)}
     <button role="tab" data-tab="today" aria-selected="true"><b>A-101</b>오늘 출석</button>
     <button role="tab" data-tab="team" aria-selected="false"><b>A-201</b>스터디원</button>
     <button role="tab" data-tab="report" aria-selected="false"><b>A-301</b>결산</button>
+    <button role="tab" data-tab="grade" aria-selected="false"><b>A-401</b>가채점</button>
+    <button role="tab" data-tab="plan" aria-selected="false"><b>A-501</b>플래너</button>
     <button role="tab" data-tab="setup" aria-selected="false"><b>A-901</b>설정</button>
   </nav>
   <div class="status" id="status"></div>
@@ -228,7 +243,7 @@ function titleBlock(){
     <div><small>D-DAY</small><div class="dd num">${dd>0?'D-'+dd:dd===0?'D-DAY':'D+'+(-dd)}</div></div>
     <div class="row2"><small>경과 ${Math.round(pct)}% · ${el}일 / 전체 ${total}일</small>
       <div class="dim" aria-hidden="true"><div class="ln"></div><div class="done" style="width:${pct}%"></div><div class="now" style="left:${pct}%"></div></div>
-      <div class="dlab"><span class="num">${esc(S.start_date)} 시작</span><span class="num">${esc(S.exam_date)} 시험</span></div></div></div>`;
+      <div class="dlab"><span class="num">${esc(S.start_date)} 시작</span><span class="num">${esc(S.exam_date)} 시험</span></div>${(()=>{const nx=gate==='app'&&X.ready&&nextEvent();return nx?`<span class="nx">다음 일정 · ${esc(nx.title)} ${esc(fmtAt(nx.at))} <b class="num">${dLab(diffD(t,ymd(new Date(nx.at))))}</b></span>`:''})()}</div></div>`;
 }
 
 /* ---------- 데이터 ---------- */
@@ -256,13 +271,14 @@ async function load(){
   if(!me&&mine.size){me=[...mine].find(id=>members.has(id))||null;if(me)LS.set('study_me',me)}
   await signPhotos(l.data.flatMap(r=>r.photos||[]));
   await loadComments(addD(S.start_date,-30));
+  try{await loadExtra()}catch(e){console.warn('extra',e)}
 }
 async function signPhotos(paths){
   const need=[...new Set(paths)].filter(p=>p&&!urls.has(p));
   for(let i=0;i<need.length;i+=100){const {data,error}=await sb.storage.from(BUCKET).createSignedUrls(need.slice(i,i+100),86400);
     if(!error)(data||[]).forEach(x=>{if(x.signedUrl)urls.set(x.path,x.signedUrl)})}
 }
-async function refresh(){if(gate!=='app'||st.busy||st.dirty||typingComment())return;try{await load();paint()}catch(e){setStatus(errMsg(e))}}
+async function refresh(){if(gate!=='app'||st.busy||st.dirty||typingComment()||typingExtra())return;try{await load();paint()}catch(e){setStatus(errMsg(e))}}
 let chain=Promise.resolve();
 function queue(fn){chain=chain.then(fn).catch(e=>toast('저장에 실패했습니다: '+errMsg(e)));return chain}
 let saveTimer=null;
@@ -326,7 +342,7 @@ const APP='study',SEEN_KEY='study_seen';
 function ACT_EVENTS(since){const out=[],from=addD(today(),-2);
   logs.forEach((m,uid)=>{if(mine.has(uid))return;m.forEach((r,d)=>{if(d<from||!r.check_in)return;const t=Date.parse(r.updated||'');if(!(t>since))return;
     out.push({t,icon:'📐',title:`${nameOf(uid)} 입실 ${r.check_in}`,body:r.check_out?`${r.check_in}–${r.check_out} · ${fmtH(minutes(r,d))}시간`:'공부 중',sub:d.slice(5).replace('-','/'),go:{u:uid,d}})})});return out}
-function GO_EVENT(it){if(mine.has(it.go.u)){me=it.go.u;st.tab='today';st.date=it.go.d;st.dirty=false;st.draftKey=''}else st.tab='team';paint();scrollTo({top:0})}
+function GO_EVENT(it){if(it.go.tab){st.tab=it.go.tab;paint();scrollTo({top:0});return}if(mine.has(it.go.u)){me=it.go.u;st.tab='today';st.date=it.go.d;st.dirty=false;st.draftKey=''}else st.tab='team';paint();scrollTo({top:0})}
 /* ---------- 알림 (앱 안 알림함 + 휴대폰 푸시) ---------- */
 const VAPID_PUBLIC='BKjv9Rxvrs8iELI3CGaVCyxcrOQFyopOY4sUOn0y_9qnlDXPL1Gb2qNcbjJr7qePjCm5-qRdhpwL8o3zadI7iDI';
 const nst={open:false,push:'checking',busy:false};
@@ -336,6 +352,7 @@ function notiEvents(){const ev=[],since=Date.now()-7*864e5;
   comments.forEach(list=>list.forEach(c=>{const t=Date.parse(c.created_at);if(!(t>since)||mine.has(c.author_id))return;
     if(mine.has(c.member_id)||threadMine(c.member_id,c.date))ev.push({t,icon:'💬',title:`${nameOf(c.author_id)}님의 댓글`,body:c.body,sub:`${mine.has(c.member_id)?'내':nameOf(c.member_id)+'님'} ${c.date.slice(5).replace('-','/')} 기록`,go:{u:c.member_id,d:c.date}})}));
   ACT_EVENTS(since).forEach(e=>ev.push(e));
+  evBell().forEach(e=>ev.push(e));
   return ev.sort((a,b)=>b.t-a.t).slice(0,40)}
 function unread(){if(!mine.size)return 0;const s=seenAt();return notiEvents().filter(e=>e.t>s).length}
 const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -368,7 +385,7 @@ function pushBox(){const s=nst.push;
 function paintBell(){let el=document.getElementById('bell');if(!el){el=document.createElement('div');el.id='bell';document.body.appendChild(el)}
   if(gate!=='app'){el.innerHTML='';return}
   const n=unread(),s=seenAt(),ev=nst.open?notiEvents():[];
-  const list=ev.length?ev.map((e,i)=>`<li class="${e.t>s?'new':''}"><button data-nact="go" data-i="${i}"><span class="ni">${e.icon}</span><span class="nt"><b>${esc(e.title)}</b>${e.body?`<span class="nb">${esc(e.body)}</span>`:''}<span class="ns">${esc(e.sub||'')} · ${esc(ago(new Date(e.t).toISOString()))}</span></span></button></li>`).join(''):`<li class="nempty">${mine.size?'최근 7일 동안 새 소식이 없어요.':'내 이름을 연결하면 소식을 받아볼 수 있어요.'}</li>`;
+  const list=ev.length?ev.map((e,i)=>`<li class="${e.t>s?'new':''}"><button data-nact="go" data-i="${i}"><span class="ni">${e.icon}</span><span class="nt"><b>${esc(e.title)}</b>${e.body?`<span class="nb">${esc(e.body)}</span>`:''}<span class="ns">${esc(e.sub||'')}${e.noAgo?'':' · '+esc(ago(new Date(e.t).toISOString()))}</span></span></button></li>`).join(''):`<li class="nempty">${mine.size?'최근 7일 동안 새 소식이 없어요.':'내 이름을 연결하면 소식을 받아볼 수 있어요.'}</li>`;
   el.innerHTML=`<button class="bellbtn" data-nact="toggle" aria-label="알림${n?` ${n}개`:''}" aria-expanded="${nst.open}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17V11a6 6 0 1 1 12 0v6l1.5 2h-15z M10 21h4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/></svg>${n?`<span class="badge">${n>9?'9+':n}</span>`:''}</button>
   ${nst.open?`<div class="npanel" role="dialog" aria-label="알림"><div class="nhead"><b>알림</b><button data-nact="toggle" aria-label="닫기">×</button></div><ul class="nlist">${list}</ul>${pushBox()}</div>`:''}`;
   el._ev=ev}
@@ -406,7 +423,7 @@ function vToday(){
   const d=st.draft,isToday=key===today(),m=minutes(d,key),goalPct=Math.min(100,m/(S.target_hours*60)*100);
   const segCls={출석:'',지각:'late',결석:'abs',휴무:'off'};
   const ph=d.photos.map(p=>`<figure>${photoSrc(p)?`<img loading="lazy" src="${esc(photoSrc(p))}" alt="작도 사진">`:''}<button data-act="rmphoto" data-id="${esc(p)}" aria-label="사진 삭제">×</button></figure>`).join('');
-  return `<div class="card" style="margin-bottom:16px"><h2>오늘의 작업 단면 <span class="tag">S-01</span></h2><p class="muted" style="margin:4px 0 10px">${esc(key)} (${wd(key)}) · 06시 ~ 다음날 02시</p>${section(key)}
+  return `${weekMini()}<div class="card" style="margin-bottom:16px"><h2>오늘의 작업 단면 <span class="tag">S-01</span></h2><p class="muted" style="margin:4px 0 10px">${esc(key)} (${wd(key)}) · 06시 ~ 다음날 02시</p>${section(key)}
      <div class="legend">${[...members.keys()].map(u=>`<span><i style="color:${pen(u)};background:repeating-linear-gradient(45deg,${pen(u)} 0 2px,transparent 2px 5px)"></i>${esc(nameOf(u))}</span>`).join('')}</div></div>
   <div class="card mine">
     <div class="head"><h2>${esc(nameOf(me))} <span class="tag">출결</span></h2><input type="date" id="date" value="${esc(key)}" max="${today()}" aria-label="기록 날짜"></div>
@@ -487,13 +504,274 @@ function vSetup(){
     <label>일일 목표 공부시간(h)<input type="number" id="sth" min="0" max="24" step="0.5" value="${esc(s.th)}"></label><label>목표 출석률(%)<input type="number" id="str" min="0" max="100" value="${esc(s.tr)}"></label></fieldset>
     ${adm?'<button class="btn" data-act="savegroup" style="margin-top:16px">기본 설정 저장</button>':''}</div></div>`;
 }
+/* ---------- 가채점·오답노트·플래너·일정 ---------- */
+// 평가 항목: 2007 출제기준 평가요소 [공식·권고] / 비율·감점: [추정] (가채점표 문서와 같은 값)
+// tag: law=법규, room=실·시설 구성, flow=동선·피난, struct=구조
+const RUB={
+ 1:{'배치계획':[['조건 해석·법규',30,'건축선, 대지경계선 이격, 보호수·문화재 등 제약 영역, 일조','law'],['시설 배치·외부공간',25,'요구 시설 전부 배치, 크기, 시설 간 관계, 방위·조망','room'],['동선 계획',20,'차량·보행 분리, 진입 위치, 주차·장애인 주차, 서비스·하역 동선','flow'],['레벨·지형 처리',10,'등고선, 시설별 레벨, 경사로 기울기'],['표현·완성도',15,'치수, 레벨, 시설명, 방위표, 축척, 범례']],
+    '대지분석·조닝':[['법규 적용 정확성',40,'건축선 후퇴, 정북 일조 사선, 높이 제한, 건폐율, 인접대지 이격','law'],['결과 영역·수치',25,'최대 건축가능영역 형태, 면적, 층수·높이 결과값'],['계획 조건 반영',15,'지형, 지하수위, 공동구·장애물 등 문제지 제약','room'],['표현',20,'제한선 종류별 표기, 치수, 레벨, 단면 표시']],
+    '대지단면':[['조건 해석·법규',30,'건축선, 이격, 높이·사선 제한','law'],['절토·성토 균형과 배수',25,'절·성토량 균형, 옹벽·법면, 배수 방향'],['시설·레벨',20,'시설별 레벨, 요구 시설 배치','room'],['동선',10,'진입, 경사로 기울기','flow'],['표현',15,'레벨, 치수, 지반선 표기']],
+    '지형계획':[['조건 해석·법규',30,'건축선, 이격, 보존 영역','law'],['등고선 조정과 우수 처리',25,'등고선 조정 범위, 우수 흐름, 배수'],['시설·레벨',20,'시설별 레벨, 요구 시설 배치','room'],['동선',10,'진입, 경사로 기울기','flow'],['표현',15,'등고선 표기, 레벨, 치수']],
+    '대지주차':[['조건 해석·법규',30,'주차 관련 법규, 이격, 진출입 제한','law'],['주차 대수·면적',25,'요구 대수, 주차 구획 크기, 장애인 주차','room'],['차량·보행 동선',20,'차로 너비, 회전, 보차 분리','flow'],['레벨',10,'램프 기울기, 레벨 차'],['표현',15,'구획 번호, 치수, 동선 표시']]},
+ 2:{'평면설계':[['대지·설계조건 해석과 법규',20,'건축선·이격거리, 건폐율·용적률, 주차 대수, 장애인 출입·화장실, 문제지 특수 조건','law'],['실 구성(수·위치·면적)',30,'요구 실 전부, 층별 배치 지시, 면적 허용 오차, 실 간 인접 조건','room'],['동선·조닝',25,'주·부출입 분리, 공용·사용자 영역, 코어 위치, 직통계단 보행거리','flow'],['구조 모듈·층간 정합',10,'기둥 그리드, 상하층 기둥·코어·샤프트 일치','struct'],['표현·도면작성요령',15,'실명, 면적, 치수, 창호, 기둥, 외부 주차·조경, 단면 지시선']]},
+ 3:{'단면설계':[['층고·천장고·레벨 산정',25,'층고, 천장고, 바닥 레벨'],['구조체(기초·보·슬래브)',20,'기초, 보 춤, 슬래브 두께','struct'],['방수·단열·마감 상세',20,'방수층, 단열재 위치, 마감'],['지시 요소(계단·EV 피트·옥상)',15,'문제지가 지시한 요소'],['치수·레벨·재료 표기',20,'치수선, 레벨, 재료명']],
+    '구조계획':[['모듈·기둥 배치',25,'모듈, 기둥 위치'],['보·슬래브 체계',30,'스팬, 캔틸레버, 보 연결','struct'],['내력벽·코어·전이 처리',15,'코어, 내력벽, 전이보'],['기존 구조 활용·철거 판단',10,'기존 부재 처리'],['부재 표기·범례',20,'부재 기호, 범례']],
+    '설비계획':[['천장 모듈·기구 배치',30,'천장 모듈, 조명·디퓨저'],['덕트·배관 경로와 간섭',30,'덕트 경로, 보와의 간섭'],['샤프트·기계실 위치',20,'샤프트, 기계실'],['범례·표기',20,'범례, 기호']],
+    '지붕설계':[['물매·배수 방향·드레인',30,'물매, 배수 방향, 드레인 수'],['방수 상세',25,'방수층, 파라펫'],['옥탑 설비 배치',20,'옥탑, 설비 기기'],['표현',25,'치수, 레벨, 물매 표기']],
+    '계단설계':[['레벨 조정과 계단 치수',30,'단높이·단너비, 계단참, 레벨'],['피난(직통계단·피난계단·경사로)',30,'직통계단 수·보행거리, 경사로 1:8','flow'],['코어 구성(EV·안전지대)',20,'EV, 안전지대'],['표현',20,'치수, 레벨, UP/DN 표기']]}};
+const EXT1=['대지단면','지형계획','대지주차'];
+const FAULTS=[ // [key, 라벨, 적용 교시, 처리]
+ ['inc','미완성(도면 일부 공란, 층 누락)',[1,2,3],'과제 상한 40%'],
+ ['wrong','지시와 다른 과제 수행(축척·층·방위 오독)',[1,2,3],'과제 상한 30%'],
+ ['viol','건축선·대지경계선·제한선 침범',[1,2],'법규 항목 0점'],
+ ['miss','요구 실·시설 누락',[1,2],'건당 실 구성 점수 1/3 감점'],
+ ['stair','직통계단 보행거리·개수 위반',[2,3],'동선·피난 항목 0점'],
+ ['struct','구조 불성립(지지 없는 보, 기둥 어긋남)',[2,3],'구조 항목 절반']];
+const FIVE=['문제지의 요구 실·시설 목록에 하나씩 체크했는가','건축선, 이격거리, 사선 제한선을 도면에 그렸는가','층별 기둥·코어 위치가 상하로 맞는가','축척, 방위표, 도면명, 주요 치수와 레벨이 있는가','도면작성요령의 표기 항목을 빠짐없이 그렸는가'];
+const REASONS=['조건 오독','법규 미적용','시간 부족','표현 누락','기타'];
+const KINDS=['접수','공고','시험','발표','서류','기타'];
+const REMINDS=[[10080,'1주 전'],[4320,'3일 전'],[1440,'하루 전'],[180,'3시간 전'],[60,'1시간 전'],[0,'그 시각']];
+const X={ready:null,scores:[],wrongs:[],plan:[],events:[]};
+const isMissing=e=>/does not exist|schema cache|42P01|PGRST205/i.test((e?.code||'')+' '+(e?.message||''));
+async function loadExtra(){
+  const r=await Promise.all([sb.from('study_scores').select('*').order('date',{ascending:false}).limit(3000),
+    sb.from('study_wrongs').select('*').order('date',{ascending:false}).limit(3000),
+    sb.from('study_plan').select('*').order('week'),
+    sb.from('study_events').select('*').order('at')]);
+  if(r.some(x=>x.error&&isMissing(x.error))){X.ready=false;return}
+  const bad=r.find(x=>x.error);if(bad){console.warn('extra',bad.error.message);return}
+  [X.scores,X.wrongs,X.plan,X.events]=r.map(x=>x.data||[]);X.ready=true}
+const isAdmin=()=>!!(me&&members.get(me)?.is_admin);
+const fmtAt=t=>{const d=new Date(t),s=ymd(d);return `${d.getMonth()+1}/${d.getDate()}(${WD[d.getDay()]}) ${hhmm(d)}`};
+const dLab=n=>n>0?'D-'+n:n===0?'D-DAY':'D+'+(-n);
+function nextEvent(){const now=Date.now();return X.events.find(e=>Date.parse(e.at)>=now-3600e3)}
+function curWeek(){const t=today();return X.plan.find(w=>t>=w.starts&&t<=w.ends)}
+const notReady=()=>`<div class="card"><h2>서버 준비 전</h2><p class="muted">이 기능에 필요한 데이터베이스 표가 아직 만들어지지 않았습니다. 관리자가 서버 설정을 마치면 바로 쓸 수 있습니다.</p></div>`;
+
+/* 채점 계산 */
+function rubric(f){return (RUB[f.period]||{})[f.type]||[]}
+function gradeCalc(f){const rows=rubric(f),notes=[];
+  const it=rows.map((r,i)=>{const v=Number(f.items[i]);return Math.max(0,Math.min(r[1],isFinite(v)?v:0))});
+  const has=k=>FAULTS.find(x=>x[0]===k)[2].includes(f.period);
+  rows.forEach((r,i)=>{
+    if(r[3]==='law'&&f.f.viol&&has('viol')){if(it[i])notes.push(`${r[0]} 0점(침범)`);it[i]=0}
+    if(r[3]==='room'&&f.f.miss>0&&has('miss')){const c=Math.min(it[i],r[1]/3*f.f.miss);if(c)notes.push(`${r[0]} −${+c.toFixed(1)}(누락 ${f.f.miss}건)`);it[i]-=c}
+    if(r[3]==='flow'&&f.f.stair&&has('stair')){if(it[i])notes.push(`${r[0]} 0점(계단)`);it[i]=0}
+    if(r[3]==='struct'&&f.f.struct&&has('struct')){const c=it[i]/2;if(c)notes.push(`${r[0]} 절반(구조)`);it[i]-=c}});
+  let pct=it.reduce((a,b)=>a+b,0);
+  if(f.f.inc&&pct>40){notes.push('미완성 → 상한 40%');pct=40}
+  if(f.f.wrong&&pct>30){notes.push('과제 오독 → 상한 30%');pct=30}
+  pct=Math.round(pct*10)/10;const max=Math.max(1,Math.min(100,Number(f.max)||100));
+  return {it,pct,pts:Math.round(pct*max)/100,max,notes}}
+const defMax=p=>p===2?100:50;
+function newForm(p=1){return {date:today(),period:p,type:Object.keys(RUB[p])[0],title:'',max:defMax(p),minutes:'',over:false,items:[],f:{inc:false,wrong:false,viol:false,miss:0,stair:false,struct:false},note:''}}
+const G={who:null,form:null,edit:null,wform:null,wedit:null,all:false,del:null};
+function sessionsOf(uid,a,b){const m={1:new Set(),2:new Set(),3:new Set()},sum={1:[0,0],2:[0,0],3:[0,0]};let over=0;
+  X.scores.forEach(s=>{if(s.member_id!==uid||s.date<a||s.date>b)return;m[s.period].add(s.date);
+    sum[s.period][0]+=s.pct*s.max_points/100;sum[s.period][1]+=Number(s.max_points);if(s.over_time)over++});
+  const avg=p=>sum[p][1]?Math.round(sum[p][0]/sum[p][1]*1000)/10:null;
+  return {n:{1:m[1].size,2:m[2].size,3:m[3].size},avg:{1:avg(1),2:avg(2),3:avg(3)},over}}
+
+/* 화면: 가채점 */
+function whoChips(cur,act){return `<div class="chips" role="group" aria-label="스터디원">${[...members.keys()].map(u=>`<button class="chip ${u===cur?'on':''}" aria-pressed="${u===cur}" data-act="${act}" data-uid="${esc(u)}"><span class="pen" style="display:inline-block;width:10px;height:10px;margin-right:6px;background:${pen(u)}"></span>${esc(nameOf(u))}${u===me?' (나)':''}</button>`).join('')}</div>`}
+function gResult(f){const c=gradeCalc(f),ok=c.pct>=60;
+  return `<div class="gres"><div><small class="muted">과제 득점률</small><div class="v num" style="color:${ok?'var(--ink)':'var(--red)'}">${c.pct}<small>%</small></div>
+    <small class="muted">문제지 배점 ${c.max}점 중 <b class="num">${c.pts}</b>점</small></div>
+    <div style="flex:1;min-width:160px"><small class="muted">60% 선 ${ok?'통과':'미달 · '+(Math.round((60-c.pct)*10)/10)+'%p 부족'}</small>
+    <div class="hbar gline" style="margin-top:6px"><i style="width:${c.pct}%;background:${ok?pen(me):'var(--red)'}"></i><b style="left:60%"></b></div>
+    ${c.notes.length?`<p class="muted" style="margin:6px 0 0;font-size:13px">적용: ${esc(c.notes.join(' · '))}</p>`:''}</div></div>`}
+function vGradeForm(){const f=G.form,rows=rubric(f),ext=f.period===1&&EXT1.includes(f.type);
+  const items=rows.map((r,i)=>`<tr><td><b>${esc(r[0])}</b>${r[2]?`<br><span class="muted" style="font-size:13px">${esc(r[2])}</span>`:''}</td><td class="n"><input class="gi" id="g_i${i}" type="number" inputmode="decimal" min="0" max="${r[1]}" step="0.5" value="${esc(f.items[i]??'')}" aria-label="${esc(r[0])} 점수"> / ${r[1]}</td></tr>`).join('');
+  const faults=FAULTS.filter(x=>x[2].includes(f.period)).map(([k,l,,how])=>k==='miss'
+    ?`<label class="gf"><span>${esc(l)} <span class="muted">· ${esc(how)}</span></span><input id="g_f_miss" type="number" min="0" max="9" value="${esc(f.f.miss||0)}" style="width:72px" aria-label="누락 건수"></label>`
+    :`<label class="gf"><span><input type="checkbox" id="g_f_${k}" ${f.f[k]?'checked':''}> ${esc(l)}</span><span class="muted">${esc(how)}</span></label>`).join('');
+  return `<div class="card gform"><div class="head"><h2>${G.edit?'가채점 고치기':'가채점 입력'} <span class="tag">A-401</span></h2><input type="date" id="g_date" value="${esc(f.date)}" max="${today()}" aria-label="연습 날짜"></div>
+   <div class="seg" style="grid-template-columns:repeat(3,1fr)" role="radiogroup" aria-label="교시">${[1,2,3].map(p=>`<button role="radio" aria-checked="${f.period===p}" class="${f.period===p?'on':''}" data-act="g_per" data-p="${p}">${p}교시</button>`).join('')}</div>
+   <h3>과제 유형</h3><div class="chips">${Object.keys(RUB[f.period]).map(t=>`<button class="chip ${t===f.type?'on':''}" aria-pressed="${t===f.type}" data-act="g_type" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+   <div class="form2" style="margin-top:12px"><label>과제명·회차<input id="g_title" maxlength="100" value="${esc(f.title)}" placeholder="예: 모의 3회 근린생활시설"></label>
+    <label>문제지 배점(점)<input id="g_max" type="number" min="1" max="100" value="${esc(f.max)}"></label>
+    <label>걸린 시간(분)<input id="g_min" type="number" min="0" max="600" value="${esc(f.minutes)}" placeholder="예: 95"></label>
+    <label style="align-content:end"><span><input type="checkbox" id="g_over" ${f.over?'checked':''}> 제한 시간 초과</span></label></div>
+   <h3>항목별 점수 <span class="muted" style="font-weight:400">· 과제 100% 기준</span></h3>
+   <div class="scroll"><table><tr><th>평가 항목 [공식·권고]</th><th style="width:150px">점수 / 비율 [추정]</th></tr>${items}</table></div>
+   ${ext?`<p class="muted" style="margin:6px 0 0;font-size:13px">이 유형의 항목 비율은 가채점표의 '같은 틀로 채점' 설명에 맞춰 앱에서 나눈 값입니다.</p>`:''}
+   <h3>공통 감점 [추정]</h3><div class="gfs">${faults}</div>
+   <p class="muted" style="margin:6px 0 0;font-size:13px">치수·레벨·실명 누락은 표현 항목 점수에서 직접 빼서 입력해 주세요.</p>
+   <div id="g_result">${gResult(f)}</div>
+   <h3>메모</h3><textarea id="g_note" maxlength="1000" placeholder="잘된 점, 시간 배분 등">${esc(f.note)}</textarea>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn red" data-act="g_save">${G.edit?'고친 내용 저장':'가채점 저장'}</button>${G.edit?'<button class="btn ghost" data-act="g_cancel">취소</button>':''}</div></div>`}
+function wForm(){const w=G.wform;
+  return `<div class="card gform" id="wformcard" style="margin-top:16px"><h2>${G.wedit?'오답 고치기':'오답 추가'} <span class="tag">오답노트</span></h2>
+   <div class="form2" style="margin-top:12px"><label>연습일<input type="date" id="w_date" value="${esc(w.date)}" max="${today()}"></label>
+    <label>교시·과제<span style="display:flex;gap:6px"><select id="w_period" aria-label="교시">${[1,2,3].map(p=>`<option value="${p}" ${w.period==p?'selected':''}>${p}교시</option>`).join('')}</select><input id="w_type" maxlength="30" value="${esc(w.task_type)}" placeholder="과제 유형" style="flex:1"></span></label></div>
+   <h3>문제 조건</h3><textarea id="w_cond" maxlength="500" placeholder="틀린 부분과 관련된 문제지 조건을 그대로">${esc(w.cond)}</textarea>
+   <h3>내 답</h3><textarea id="w_mine" maxlength="500" placeholder="도면에서 내가 그린 내용">${esc(w.mine)}</textarea>
+   <h3>틀린 이유</h3><div class="chips">${REASONS.map(r=>`<button class="chip ${w.reason===r?'on':''}" aria-pressed="${w.reason===r}" data-act="w_reason" data-r="${esc(r)}">${esc(r)}</button>`).join('')}</div>
+   <input id="w_rnote" maxlength="300" value="${esc(w.reason_note)}" placeholder="한 줄 설명" style="width:100%;margin-top:8px">
+   <div class="form2" style="margin-top:12px"><label>근거(조문·문제지 조건 번호)<input id="w_basis" maxlength="200" value="${esc(w.basis)}" placeholder="예: 건축법 시행령 제34조 제2항"></label>
+    <label>다음 연습 체크(한 문장)<input id="w_next" maxlength="200" value="${esc(w.next_check)}" placeholder="제출 전 5분 점검에 들어갑니다"></label></div>
+   <h3>바른 처리</h3><textarea id="w_fix" maxlength="500" placeholder="고친 해법을 한두 줄로">${esc(w.fix)}</textarea>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn red" data-act="w_save">저장</button><button class="btn ghost" data-act="w_cancel">취소</button></div></div>`}
+function wCard(w){const own=w.member_id===me,ask=G.del==='w'+w.id;
+  return `<div class="card wcard ${w.resolved?'done':''}"><div class="head" style="margin:0 0 6px"><span class="who"><span class="pen" style="background:${pen(w.member_id)}"></span>${esc(nameOf(w.member_id))}</span>
+    <span class="muted num">${esc(w.date)} · ${w.period}교시 ${esc(w.task_type)}</span></div>
+   <div class="chips"><span class="state ${w.reason==='법규 미적용'||w.reason==='조건 오독'?'in':''}">${esc(w.reason)}</span>${w.repeat>1?`<span class="state" style="border-color:var(--red);color:var(--red)">반복 ${w.repeat}회</span>`:''}${w.resolved?'<span class="state">해결</span>':''}</div>
+   ${w.reason_note?`<p style="margin:8px 0 0;font-weight:600">${esc(w.reason_note)}</p>`:''}
+   <dl class="wdl">${[['문제 조건',w.cond],['내 답',w.mine],['근거',w.basis],['바른 처리',w.fix],['다음 연습 체크',w.next_check]].filter(x=>x[1]).map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+   ${own?(ask?`<div class="delbox"><b>이 오답을 지울까요?</b><div style="display:flex;gap:8px;margin-top:8px"><button class="btn ghost sm" data-act="x_cancel">취소</button><button class="btn red sm" data-act="w_delok" data-id="${esc(w.id)}">삭제</button></div></div>`
+     :`<div style="display:flex;gap:14px;flex-wrap:wrap"><button class="linkbtn" data-act="w_rep" data-id="${esc(w.id)}">같은 실수 또 함 (+1)</button><button class="linkbtn" data-act="w_res" data-id="${esc(w.id)}">${w.resolved?'다시 열기':'해결 표시'}</button><button class="linkbtn" data-act="w_edit" data-id="${esc(w.id)}">고치기</button><button class="linkbtn" data-act="w_del" data-id="${esc(w.id)}">삭제</button></div>`):''}</div>`}
+function vGrade(){
+  if(X.ready===false)return notReady();if(X.ready===null)return `<div class="card"><p class="muted">불러오는 중…</p></div>`;
+  if(!G.who||!members.has(G.who))G.who=me||[...members.keys()][0]||null;
+  if(me&&!G.form)G.form=newForm();
+  const who=G.who,own=who===me;
+  const reps=X.wrongs.filter(w=>w.member_id===me&&!w.resolved&&w.repeat>=2&&w.next_check);
+  const five=`<div class="card" style="margin-top:16px"><h2>제출 전 5분 점검 <span class="tag">체크리스트</span></h2><ul class="five">${FIVE.map(x=>`<li>${esc(x)}</li>`).join('')}${reps.map(w=>`<li class="rep">${esc(w.next_check)} <span class="muted">(반복 ${w.repeat}회)</span></li>`).join('')}</ul>
+    <p class="muted" style="margin:6px 0 0;font-size:13px">${me?'두 번 이상 반복한 내 오답의 \'다음 연습 체크\'가 아래에 붙습니다.':'내 이름을 연결하면 내 반복 오답이 여기에 붙습니다.'}</p></div>`;
+  const mineS=X.scores.filter(s=>s.member_id===who);
+  const hist=mineS.slice(0,60).map(s=>{const ask=G.del==='s'+s.id,nw=X.wrongs.filter(w=>w.score_id===s.id).length;
+    return `<tr><td class="n">${esc(s.date.slice(2))}</td><td>${s.period}교시 ${esc(s.task_type)}${s.title?`<br><span class="muted" style="font-size:13px">${esc(s.title)}</span>`:''}</td>
+     <td class="n" style="${s.pct<60?'color:var(--red)':''}">${+s.pct}%</td><td class="n">${Math.round(s.pct*s.max_points)/100}/${+s.max_points}</td><td class="n">${s.minutes??'-'}${s.over_time?' 초과':''}</td>
+     <td>${own?(ask?`<button class="linkbtn" style="margin:0" data-act="s_delok" data-id="${esc(s.id)}">삭제 확인</button> <button class="linkbtn" style="margin:0" data-act="x_cancel">취소</button>`
+       :`<button class="linkbtn" style="margin:0" data-act="s_edit" data-id="${esc(s.id)}">고치기</button> <button class="linkbtn" style="margin:0" data-act="s_wrong" data-id="${esc(s.id)}">오답${nw?` ${nw}`:''} +</button> <button class="linkbtn" style="margin:0" data-act="s_del" data-id="${esc(s.id)}">삭제</button>`):(nw?`<span class="muted">오답 ${nw}</span>`:'')}</td></tr>`}).join('');
+  const ws=X.wrongs.filter(w=>w.member_id===who&&(G.all||!w.resolved));
+  const cnt={};X.wrongs.filter(w=>w.member_id===who).forEach(w=>cnt[w.reason]=(cnt[w.reason]||0)+w.repeat);
+  const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1]);
+  return `<div class="cols"><div>${me?vGradeForm():`<div class="card"><h2>둘러보기 중</h2><p class="muted">내 이름을 연결하면 가채점을 기록할 수 있습니다.</p><button class="btn red" data-act="backpick">내 이름 연결하기</button></div>`}${five}</div>
+  <div><div class="card"><div class="head" style="margin-bottom:10px"><h2>가채점 기록</h2></div>${whoChips(who,'g_who')}
+    ${mineS.length?`<div class="scroll" style="margin-top:12px"><table><tr><th>날짜</th><th>과제</th><th>득점률</th><th>환산</th><th>분</th><th></th></tr>${hist}</table></div>`:`<p class="muted" style="margin-top:12px">아직 가채점 기록이 없습니다.</p>`}</div>
+   <div class="card" style="margin-top:16px"><div class="head" style="margin-bottom:6px"><h2>오답노트 <span class="tag">${ws.length}건</span></h2>
+     <span style="display:flex;gap:6px;flex-wrap:wrap"><button class="chip ${G.all?'':'on'}" data-act="w_all" data-v="0">안 푼 것</button><button class="chip ${G.all?'on':''}" data-act="w_all" data-v="1">전체</button>${own?'<button class="btn sm" data-act="w_new">+ 오답 추가</button>':''}</span></div>
+     ${top.length?`<p class="muted" style="margin:0">자주 틀린 이유: ${top.slice(0,3).map(([k,v])=>`${esc(k)} ${v}회`).join(' · ')}</p>`:''}</div>
+   ${G.wform&&own?wForm():''}<div class="feed" style="margin-top:12px">${ws.map(wCard).join('')||'<p class="muted">표시할 오답이 없습니다.</p>'}</div></div></div>
+  <div class="card" style="margin-top:16px"><h2>채점 기준의 근거</h2><ul class="muted" style="margin:8px 0 0;padding-left:18px;font-size:14px">
+   <li>[공식] 과목당 100점 만점, 60점 이상 합격 — 건축사법 시행령 제11조</li>
+   <li>[공식·권고] 평가 항목 — 2007년 건설교통부 출제기준의 평가요소</li>
+   <li>[추정] 항목별 비율과 공통 감점 — 공개된 배점표가 없어 수험가 통설로 정한 연습용 값입니다. 실제 점수 예측이 아니라 60점 선을 넘는 답안인지 가르는 잣대로 써 주세요.</li>
+   <li>교시 환산점은 같은 교시 기록의 (환산 점수 합 ÷ 문제지 배점 합)으로 계산합니다.</li></ul></div>`}
+
+/* 화면: 플래너·일정 */
+const P={who:null,ev:null,pl:null};
+function evForm(){const e=P.ev;
+  return `<div class="card gform" style="margin-top:12px;border-style:dashed"><h2>${e.id?'일정 고치기':'일정 추가'}</h2>
+   <div class="form2" style="margin-top:12px"><label>제목<input id="e_title" maxlength="60" value="${esc(e.title)}"></label><label>종류<select id="e_kind">${KINDS.map(k=>`<option ${e.kind===k?'selected':''}>${k}</option>`).join('')}</select></label>
+    <label>날짜<input type="date" id="e_date" value="${esc(e.date)}"></label><label>시각<input type="time" id="e_time" value="${esc(e.time)}"></label>
+    <label>메모<input id="e_note" maxlength="300" value="${esc(e.note)}"></label><label>출처<input id="e_source" maxlength="200" value="${esc(e.source)}"></label></div>
+   <h3>휴대폰 알림 시점</h3><div class="chips">${REMINDS.map(([m,l])=>`<label class="chip ${e.remind.includes(m)?'on':''}"><input type="checkbox" class="e_rem" data-m="${m}" ${e.remind.includes(m)?'checked':''} style="margin-right:6px">${l}</label>`).join('')}</div>
+   <label style="display:block;margin-top:10px"><input type="checkbox" id="e_ver" ${e.verified?'checked':''}> 공고 원문으로 확인함</label>
+   <div style="display:flex;gap:8px;margin-top:14px"><button class="btn red" data-act="e_save">저장</button><button class="btn ghost" data-act="e_cancel">취소</button></div></div>`}
+function vPlan(){
+  if(X.ready===false)return notReady();if(X.ready===null)return `<div class="card"><p class="muted">불러오는 중…</p></div>`;
+  if(!P.who||!members.has(P.who))P.who=me||[...members.keys()][0]||null;
+  const adm=isAdmin(),now=Date.now(),t=today(),nx=nextEvent();
+  const evs=X.events.map(e=>{const past=Date.parse(e.at)<now-3600e3,n=diffD(t,ymd(new Date(e.at))),ask=P.del===e.id;
+    return `<li class="ev ${past?'past':''} ${nx&&nx.id===e.id?'next':''}"><span class="dd num">${past?'지남':dLab(n)}</span><div><b>${esc(e.title)}</b> <span class="state">${esc(e.kind)}</span>${e.verified?'':' <span class="state" style="border-style:dashed">원문 미확인</span>'}
+      <div class="num" style="font-size:14px">${esc(fmtAt(e.at))}</div>${e.note?`<div class="muted">${esc(e.note)}</div>`:''}
+      ${adm?(ask?`<button class="linkbtn" style="margin-top:4px" data-act="e_delok" data-id="${esc(e.id)}">삭제 확인</button> <button class="linkbtn" style="margin-top:4px" data-act="x_cancel">취소</button>`:`<button class="linkbtn" style="margin-top:4px" data-act="e_edit" data-id="${esc(e.id)}">고치기</button> <button class="linkbtn" style="margin-top:4px" data-act="e_del" data-id="${esc(e.id)}">삭제</button>`):''}</div></li>`}).join('');
+  const srcs=[...new Set(X.events.map(e=>e.source).filter(Boolean))];
+  const who=P.who,cw=curWeek();
+  const rows=X.plan.map(w=>{const s=sessionsOf(who,w.starts,w.ends),cur=cw&&cw.week===w.week,fut=w.starts>t;
+    const c=p=>{const n=s.n[p],tg=w['t'+p];return `<td class="n" style="${!fut&&n<tg&&!cur?'color:var(--red)':''}">${fut?'-':n}/${tg}</td>`};
+    return `<tr class="${cur?'cur':''}"><td class="n">${w.week}</td><td class="n">${esc(w.starts.slice(5).replace('-','/'))}~${esc(w.ends.slice(5).replace('-','/'))}</td><td><b>${esc(w.phase)}</b><br>${esc(w.goal)}${w.memo?`<br><span class="muted" style="font-size:13px">${esc(w.memo)}</span>`:''}${adm?`<br><button class="linkbtn" style="margin:2px 0 0" data-act="p_edit" data-w="${w.week}">고치기</button>`:''}</td>${c(1)}${c(2)}${c(3)}</tr>`}).join('');
+  const done=X.plan.filter(w=>w.starts<=t);
+  const rec=done.map(w=>{const s=sessionsOf(who,w.starts,w.ends);const a=p=>s.avg[p]==null?'-':`<span style="${s.avg[p]<60?'color:var(--red)':''}">${s.avg[p]}</span>`;
+    return `<tr class="${cw&&cw.week===w.week?'cur':''}"><td class="n">${w.week}주</td><td class="n">${a(1)}</td><td class="n">${a(2)}</td><td class="n">${a(3)}</td><td class="n">${s.over}</td></tr>`}).join('');
+  const pl=P.pl;
+  return `<div class="card"><div class="head"><h2>시험 주요 일정 <span class="tag">A-501</span></h2>${adm&&!P.ev?'<button class="btn sm" data-act="e_new">+ 일정 추가</button>':''}</div>
+    ${P.ev?evForm():''}<ul class="evs">${evs||'<li class="muted">등록된 일정이 없습니다.</li>'}</ul>
+    <p class="muted" style="margin:10px 0 0;font-size:13px">휴대폰 알림을 켠 스터디원에게는 일정마다 정한 시점(예: 마감 3일 전·하루 전·3시간 전)에 자동으로 알림이 갑니다. 서버가 10분마다 확인하므로 최대 10분쯤 늦을 수 있습니다.</p>
+    ${srcs.length?`<p class="muted" style="margin:6px 0 0;font-size:13px">출처: ${srcs.map(esc).join(' / ')}. '원문 미확인' 표시는 접수 전에 건축사시험 관리 시스템의 공고 원문으로 확인이 필요하다는 뜻입니다.</p>`:''}</div>
+  <div class="cols" style="margin-top:16px"><div class="card"><div class="head" style="margin-bottom:10px"><h2>${X.plan.length}주 플래너 <span class="tag">실적/목표</span></h2></div>${whoChips(who,'p_who')}
+    ${pl?`<div class="gform" style="margin-top:12px;border:1.5px dashed var(--hair);padding:12px"><b>${pl.week}주차 고치기</b><div class="form2" style="margin-top:8px"><label>단계<input id="p_phase" maxlength="20" value="${esc(pl.phase)}"></label><label>목표<input id="p_goal" maxlength="100" value="${esc(pl.goal)}"></label>
+      <label>1교시 목표 횟수<input id="p_t1" type="number" min="0" max="20" value="${esc(pl.t1)}"></label><label>2교시<input id="p_t2" type="number" min="0" max="20" value="${esc(pl.t2)}"></label><label>3교시<input id="p_t3" type="number" min="0" max="20" value="${esc(pl.t3)}"></label><label>메모<input id="p_memo" maxlength="200" value="${esc(pl.memo)}"></label></div>
+      <div style="display:flex;gap:8px;margin-top:10px"><button class="btn red sm" data-act="p_save">저장</button><button class="btn ghost sm" data-act="p_cancel">취소</button></div></div>`:''}
+    ${rows?`<div class="scroll" style="margin-top:12px"><table><tr><th>주</th><th>기간</th><th>단계·목표</th><th>1교시</th><th>2교시</th><th>3교시</th></tr>${rows}</table></div>`:'<p class="muted">플래너가 비어 있습니다.</p>'}
+    <p class="muted" style="margin:8px 0 0;font-size:13px">숫자는 실전 시간으로 작도한 횟수입니다. 가채점을 저장한 날이 그 교시 1회로 자동으로 셉니다. 지난 주에 목표에 못 미치면 붉게 표시됩니다.</p></div>
+   <div class="card"><h2>주간 기록 <span class="tag">자동</span></h2><p class="muted" style="margin:4px 0 10px">${esc(nameOf(who))}님의 교시별 평균 환산점(100점 기준)과 시간 초과 횟수</p>
+    ${rec?`<div class="scroll"><table><tr><th>주</th><th>1교시</th><th>2교시</th><th>3교시</th><th>초과</th></tr>${rec}</table></div>`:'<p class="muted">아직 지난 주차가 없습니다.</p>'}
+    <p class="muted" style="margin:8px 0 0;font-size:13px">60점 미만은 붉게 표시됩니다. 다음 주에는 붉은 교시의 오답노트부터 다시 그려 보세요.</p></div></div>`}
+function weekMini(){if(!X.ready||!me)return '';const w=curWeek();if(!w)return '';const s=sessionsOf(me,w.starts,w.ends),nx=nextEvent();
+  return `<div class="card wmini" style="margin-bottom:16px"><div class="head" style="margin:0 0 6px"><h2>이번 주 ${w.week}주차 <span class="tag">${esc(w.phase)}</span></h2><button class="linkbtn" style="margin:0" data-act="go" data-tab="plan">플래너 보기</button></div>
+   <p style="margin:0;font-weight:600">${esc(w.goal)}</p><div class="chips" style="margin-top:8px">${[1,2,3].map(p=>`<span class="state num ${s.n[p]>=w['t'+p]?'':''}">${p}교시 ${s.n[p]}/${w['t'+p]}</span>`).join('')}${w.memo?`<span class="muted" style="font-size:13px">${esc(w.memo)}</span>`:''}</div>
+   ${nx?`<p class="muted" style="margin:8px 0 0">다음 일정: <b style="color:var(--ink)">${esc(nx.title)}</b> ${esc(fmtAt(nx.at))} · ${dLab(diffD(today(),ymd(new Date(nx.at))))}</p>`:''}</div>`}
+function evBell(){const out=[],now=Date.now();X.events.forEach(e=>{const at=Date.parse(e.at);if(at<now||at-now>3*864e5)return;
+  out.push({t:at-3*864e5,icon:'📅',title:`${e.title} · ${dLab(diffD(today(),ymd(new Date(at))))}`,body:fmtAt(e.at)+(e.note?' · '+e.note:''),sub:'시험 일정',noAgo:true,go:{tab:'plan'}})});return out}
+
+/* 쓰기 */
+async function xdo(p,ok){const {error}=await p;if(error){toast('저장하지 못했습니다: '+errMsg(error));return false}
+  try{await loadExtra()}catch(e){}if(ok)toast(ok);paint();return true}
+function scoreRow(){const f=G.form,c=gradeCalc(f);
+  return {member_id:me,date:f.date||today(),period:f.period,task_type:f.type,title:f.title.slice(0,100),max_points:c.max,
+    items:rubric(f).map((r,i)=>({name:r[0],max:r[1],score:c.it[i],raw:Number(f.items[i])||0})),faults:f.f,pct:c.pct,
+    minutes:f.minutes===''?null:Math.max(0,Math.min(600,Math.round(Number(f.minutes)||0))),over_time:!!f.over,note:f.note.slice(0,1000),updated:new Date().toISOString()}}
+function newWrong(s){return {date:s?.date||today(),period:s?.period||1,task_type:s?.task_type||'',score_id:s?.id||null,cond:'',mine:'',reason:'조건 오독',reason_note:'',basis:'',fix:'',next_check:''}}
+$('#view').addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,f=G.form;
+  const byId=(arr,id)=>arr.find(x=>x.id===id);
+  if(a==='g_per'){const p=+b.dataset.p;if(p!==f.period){Object.assign(f,{period:p,type:Object.keys(RUB[p])[0],items:[],max:defMax(p)})}paint()}
+  if(a==='g_type'){if(f.type!==b.dataset.t){f.type=b.dataset.t;f.items=[]}paint()}
+  if(a==='g_who'){G.who=b.dataset.uid;G.wform=null;paint()}
+  if(a==='g_cancel'){G.edit=null;G.form=newForm();paint()}
+  if(a==='g_save'){if(!me)return;if(!rubric(f).some((r,i)=>f.items[i]!==''&&f.items[i]!=null)){toast('항목별 점수를 하나 이상 입력해 주세요.');return}
+    b.disabled=true;const row=scoreRow();
+    const ok=await xdo(G.edit?sb.from('study_scores').update(row).eq('id',G.edit):sb.from('study_scores').insert(row),G.edit?'가채점을 고쳤습니다.':`가채점을 저장했습니다. ${row.pct}%`);
+    b.disabled=false;if(ok){G.edit=null;G.form=newForm(row.period);G.who=me;paint()}}
+  if(a==='s_edit'){const s=byId(X.scores,b.dataset.id);if(!s)return;G.edit=s.id;
+    G.form={date:s.date,period:s.period,type:RUB[s.period][s.task_type]?s.task_type:Object.keys(RUB[s.period])[0],title:s.title||'',max:+s.max_points,minutes:s.minutes??'',over:s.over_time,
+      items:(s.items||[]).map(x=>x.raw??x.score),f:{inc:false,wrong:false,viol:false,miss:0,stair:false,struct:false,...(s.faults||{})},note:s.note||''};paint();scrollTo({top:0,behavior:'smooth'})}
+  if(a==='s_del'||a==='w_del'){G.del=(a==='s_del'?'s':'w')+b.dataset.id;paint()}
+  if(a==='e_del'){P.del=b.dataset.id;paint()}
+  if(a==='x_cancel'){G.del=null;P.del=null;paint()}
+  if(a==='s_delok'){G.del=null;await xdo(sb.from('study_scores').delete().eq('id',b.dataset.id),'가채점 기록을 삭제했습니다.')}
+  if(a==='s_wrong'){G.wform=newWrong(byId(X.scores,b.dataset.id));G.wedit=null;paint();document.getElementById('wformcard')?.scrollIntoView({behavior:'smooth'})}
+  if(a==='w_new'){G.wform=newWrong(f&&{date:f.date,period:f.period,task_type:f.type});G.wedit=null;paint()}
+  if(a==='w_cancel'){G.wform=null;G.wedit=null;paint()}
+  if(a==='w_all'){G.all=b.dataset.v==='1';paint()}
+  if(a==='w_reason'){G.wform.reason=b.dataset.r;paint()}
+  if(a==='w_edit'){const w=byId(X.wrongs,b.dataset.id);if(!w)return;G.wform={...w};G.wedit=w.id;paint();document.getElementById('wformcard')?.scrollIntoView({behavior:'smooth'})}
+  if(a==='w_save'){const w=G.wform;if(!w.cond.trim()&&!w.reason_note.trim()&&!w.mine.trim()){toast('문제 조건이나 틀린 이유를 적어 주세요.');return}
+    const row={member_id:me,date:w.date||today(),period:+w.period||1,task_type:(w.task_type||'').slice(0,30),score_id:w.score_id||null,cond:w.cond.slice(0,500),mine:w.mine.slice(0,500),reason:w.reason,
+      reason_note:w.reason_note.slice(0,300),basis:w.basis.slice(0,200),fix:w.fix.slice(0,500),next_check:w.next_check.slice(0,200),updated:new Date().toISOString()};
+    b.disabled=true;const ok=await xdo(G.wedit?sb.from('study_wrongs').update(row).eq('id',G.wedit):sb.from('study_wrongs').insert(row),'오답노트에 저장했습니다.');b.disabled=false;
+    if(ok){G.wform=null;G.wedit=null;paint()}}
+  if(a==='w_rep'){const w=byId(X.wrongs,b.dataset.id);if(w)await xdo(sb.from('study_wrongs').update({repeat:w.repeat+1,resolved:false,updated:new Date().toISOString()}).eq('id',w.id),`반복 ${w.repeat+1}회로 올렸습니다.`)}
+  if(a==='w_res'){const w=byId(X.wrongs,b.dataset.id);if(w)await xdo(sb.from('study_wrongs').update({resolved:!w.resolved,updated:new Date().toISOString()}).eq('id',w.id))}
+  if(a==='w_delok'){G.del=null;await xdo(sb.from('study_wrongs').delete().eq('id',b.dataset.id),'오답을 삭제했습니다.')}
+  if(a==='p_who'){P.who=b.dataset.uid;paint()}
+  if(a==='e_new'){P.ev={id:null,title:'',kind:'기타',date:today(),time:'09:00',note:'',source:'',verified:false,remind:[1440]};paint()}
+  if(a==='e_edit'){const ev=byId(X.events,b.dataset.id);if(!ev)return;const d=new Date(ev.at);P.ev={id:ev.id,title:ev.title,kind:ev.kind,date:ymd(d),time:hhmm(d),note:ev.note,source:ev.source,verified:ev.verified,remind:[...ev.remind]};paint()}
+  if(a==='e_cancel'){P.ev=null;paint()}
+  if(a==='e_save'){const v=P.ev;if(!v.title.trim()||!v.date){toast('제목과 날짜를 입력해 주세요.');return}
+    const row={title:v.title.trim().slice(0,60),kind:v.kind,at:new Date(`${v.date}T${v.time||'09:00'}:00`).toISOString(),note:v.note.slice(0,300),source:v.source.slice(0,200),verified:!!v.verified,remind:v.remind};
+    b.disabled=true;const ok=await xdo(v.id?sb.from('study_events').update(row).eq('id',v.id):sb.from('study_events').insert(row),'일정을 저장했습니다.');b.disabled=false;if(ok){P.ev=null;paint()}}
+  if(a==='e_delok'){P.del=null;await xdo(sb.from('study_events').delete().eq('id',b.dataset.id),'일정을 삭제했습니다.')}
+  if(a==='p_edit'){const w=X.plan.find(x=>x.week==b.dataset.w);if(w){P.pl={...w};paint()}}
+  if(a==='p_cancel'){P.pl=null;paint()}
+  if(a==='p_save'){const w=P.pl,cl=v=>Math.max(0,Math.min(20,Math.round(Number(v)||0)));
+    const ok=await xdo(sb.from('study_plan').update({phase:w.phase.slice(0,20),goal:w.goal.slice(0,100),t1:cl(w.t1),t2:cl(w.t2),t3:cl(w.t3),memo:w.memo.slice(0,200),updated:new Date().toISOString()}).eq('week',w.week),'플래너를 고쳤습니다.');if(ok){P.pl=null;paint()}}
+});
+$('#view').addEventListener('input',e=>{const t=e.target,id=t.id||'',f=G.form,w=G.wform,v=P.ev,pl=P.pl;
+  if(/^g_i\d+$/.test(id)&&f){f.items[+id.slice(3)]=t.value;const r=document.getElementById('g_result');if(r)r.innerHTML=gResult(f);return}
+  if(f){if(id==='g_title')f.title=t.value;else if(id==='g_max'){f.max=t.value;const r=document.getElementById('g_result');if(r)r.innerHTML=gResult(f)}
+    else if(id==='g_min')f.minutes=t.value;else if(id==='g_note')f.note=t.value;
+    else if(id==='g_f_miss'){f.f.miss=Math.max(0,Math.min(9,parseInt(t.value)||0));const r=document.getElementById('g_result');if(r)r.innerHTML=gResult(f)}}
+  if(w){const m={w_type:'task_type',w_cond:'cond',w_mine:'mine',w_rnote:'reason_note',w_basis:'basis',w_next:'next_check',w_fix:'fix'}[id];if(m)w[m]=t.value}
+  if(v){const m={e_title:'title',e_note:'note',e_source:'source'}[id];if(m)v[m]=t.value}
+  if(pl){const m={p_phase:'phase',p_goal:'goal',p_t1:'t1',p_t2:'t2',p_t3:'t3',p_memo:'memo'}[id];if(m)pl[m]=t.value}});
+$('#view').addEventListener('change',e=>{const t=e.target,id=t.id||'',f=G.form,w=G.wform,v=P.ev;
+  if(f){if(id==='g_date'&&t.value)f.date=t.value;else if(id==='g_over')f.over=t.checked;
+    else if(id.startsWith('g_f_')&&t.type==='checkbox'){f.f[id.slice(4)]=t.checked;const r=document.getElementById('g_result');if(r)r.innerHTML=gResult(f)}}
+  if(w){if(id==='w_date'&&t.value)w.date=t.value;if(id==='w_period')w.period=+t.value}
+  if(v){if(id==='e_date')v.date=t.value;else if(id==='e_time')v.time=t.value;else if(id==='e_kind')v.kind=t.value;else if(id==='e_ver')v.verified=t.checked;
+    else if(t.classList.contains('e_rem')){const m=+t.dataset.m;v.remind=t.checked?[...new Set([...v.remind,m])].sort((a,b)=>b-a):v.remind.filter(x=>x!==m);paint()}}});
+function typingExtra(){const a=document.activeElement;return !!(a&&a.closest&&a.closest('.gform'))}
+
 function paint(){try{_paint()}finally{paintBell()}}
 function _paint(){
   const a=document.activeElement,fid=a&&a.id,sel=a&&a.selectionStart;
   titleBlock();
   const inApp=gate==='app';$('nav').hidden=!inApp;
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===st.tab));
-  $('#view').innerHTML=inApp?({today:vToday,team:vTeam,report:vReport,setup:vSetup})[st.tab]():vGate();
+  $('#view').innerHTML=inApp?({today:vToday,team:vTeam,report:vReport,grade:vGrade,plan:vPlan,setup:vSetup})[st.tab]():vGate();
   if(fid){const n=document.getElementById(fid);if(n){n.focus();try{if(sel!=null)n.setSelectionRange(sel,sel)}catch(e){}}}
   document.querySelectorAll('.sec').forEach(el=>{el._w=el.clientWidth;drawSection(el);secRO.observe(el)});
 }
@@ -591,7 +869,7 @@ async function enter(){gate='loading';paint();
   if(me&&members.has(me)&&mine.has(me))gate='app';else if(members.size)gate='pick';else{gate='app';st.tab='setup'}
   setStatus('');paint();if('Notification' in window&&Notification.permission==='granted')pushCheck().then(paintBell)}
 async function init(){
-  {const qt=new URLSearchParams(location.search).get('tab');if(['today','team','report','setup'].includes(qt))st.tab=qt}
+  {const qt=new URLSearchParams(location.search).get('tab');if(['today','team','report','grade','plan','setup'].includes(qt))st.tab=qt}
   paint();
   if(!window.supabase?.createClient){gate='앱 구성 요소를 불러오지 못했습니다. 새로고침해 주세요.';paint();return}
   sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
