@@ -163,6 +163,7 @@ label.chip{display:inline-flex;align-items:center}
 .gsel button:last-child{border-right:0}
 .gsel button.on{background:var(--ink);color:var(--card)}
 .gtask{border-top:1.5px solid var(--line);margin-top:14px}
+.gpaste{margin-top:12px;border:1px dashed var(--line,#ccc);border-radius:10px;padding:8px 12px}.gpaste summary{cursor:pointer;font-weight:600}.gpaste textarea{width:100%;font-family:inherit}.perr{color:var(--red);font-size:13px;margin:8px 0 0;padding-left:18px}
 </style>
 </head>
 <body>
@@ -573,6 +574,36 @@ function periodCalc(f){const ts=f.tasks.map((t,ti)=>taskCalc(f.period,ti,t));
   return {ts,pts:r1(pts),max,score:max?r1(pts/max*100):0,unj:ts.reduce((a,c)=>a+c.unj,0)}}
 const newTasks=p=>TASKS[p].map(d=>({max:d.max,g:d.items.map(()=>''),f:defF()}));
 function newForm(p=1){return {date:today(),period:p,title:'',minutes:'',over:false,tasks:newTasks(p),note:''}}
+/* Claude 판정 붙여넣기 */
+const GTOK={'상':'A','중':'B','하':'C','누락':'D','A':'A','B':'B','C':'C','D':'D','-':'','미판정':''};
+const FKEY=[[/미완성|공란/,'inc'],[/다른\s*과제|지시|오독/,'wrong'],[/침범|건축선|제한선|이격.*위반|법규\s*위반/,'viol'],[/실\s*누락|시설\s*누락|요구\s*실/,'miss'],[/계단|보행거리|피난/,'stair'],[/구조\s*불성립|구조/,'struct']];
+function parseJudge(txt){
+  const L=String(txt||'').replace(/\r/g,'').split('\n').map(s=>s.replace(/\*\*|`/g,'').replace(/^\s*[-•·>#]+\s*/,'').trim()).filter(Boolean);
+  const all=L.join('\n'),errs=[];const pm=all.match(/([123])\s*교시/);
+  if(!pm)return {errs:['몇 교시인지 찾지 못했습니다. 첫 줄에 "[가채점] 2교시"처럼 적어 주세요.']};
+  const p=+pm[1],f=newForm(p),D=TASKS[p],lineOf=re=>L.find(s=>re.test(s));
+  const val=s=>s.replace(/^[^:：]*[:：]\s*/,'').trim();
+  const dt=lineOf(/^날짜/);if(dt){const m=dt.match(/\d{4}-\d{2}-\d{2}/);if(m&&m[0]<=today())f.date=m[0]}
+  const ti=lineOf(/^(회차|제목)/);if(ti)f.title=val(ti).slice(0,100);
+  const mi=lineOf(/^(시간|걸린\s*시간)/);if(mi){const m=mi.match(/\d+/);if(m)f.minutes=String(Math.min(600,+m[0]));if(/초과/.test(mi))f.over=true}
+  const me_=lineOf(/^메모/);if(me_)f.note=val(me_).slice(0,1000);
+  let n=0;
+  D.forEach((d,k)=>{const ln=L.find(s=>s.includes(d.n)&&!/^감점/.test(s)&&/[:：]/.test(s));
+    if(!ln){errs.push(`"${d.n}" 판정 줄을 찾지 못했습니다.`);return}
+    const head=ln.split(/[:：]/)[0],mx=head.match(/(\d+)\s*점/);if(mx)f.tasks[k].max=Math.max(1,Math.min(100,+mx[1]));
+    const toks=val(ln).split(/[\s,/|]+/).filter(Boolean);
+    if(toks.some(t=>!(t in GTOK))){errs.push(`"${d.n}" 판정에 알 수 없는 말이 있습니다: ${toks.filter(t=>!(t in GTOK)).join(' ')}`);return}
+    if(toks.length!==d.items.length){errs.push(`"${d.n}" 판정은 ${d.items.length}개여야 하는데 ${toks.length}개입니다. (${d.items.map(r=>r[0]).join(', ')})`);return}
+    f.tasks[k].g=toks.map(t=>GTOK[t]);n+=toks.filter(t=>GTOK[t]).length});
+  L.filter(s=>/^감점/.test(s)).forEach(s=>{const body=val(s);if(/^없음$/.test(body))return;
+    let k=D.findIndex(d=>s.split(/[:：]/)[0].includes(d.n));if(k<0){if(D.length===1)k=0;else{errs.push('감점 줄에 과제 이름을 함께 적어 주세요: '+s);return}}
+    const ok=faultsFor(p,D[k]).map(x=>x[0]),t=f.tasks[k];
+    body.split(/[,，、]/).map(x=>x.trim()).filter(Boolean).forEach(x=>{const h=FKEY.find(([re])=>re.test(x));
+      if(!h){errs.push(`알 수 없는 감점입니다: ${x}`);return}
+      if(!ok.includes(h[1])){errs.push(`"${D[k].n}"에는 쓸 수 없는 감점입니다: ${x}`);return}
+      if(h[1]==='miss'){const m=x.match(/(\d+)/);t.f.miss=Math.min(20,m?+m[1]:1)}else t.f[h[1]]=true})});
+  return {f,errs,n}}
+const PASTE_FMT=p=>`[가채점] ${p}교시\n날짜: ${today()}\n회차: \n시간: \n${TASKS[p].map(d=>`${d.n} ${d.max}점: ${d.items.map(()=>'상').join(' ')}`).join('\n')}\n감점${TASKS[p].length>1?' '+TASKS[p][0].n:''}: 없음\n메모: `;
 const isV2=s=>Array.isArray(s.items)&&s.items.length>0&&s.items[0]&&typeof s.items[0]==='object'&&'task' in s.items[0];
 const G={who:null,form:null,edit:null,wform:null,wedit:null,all:false,del:null};
 function sessionsOf(uid,a,b){const m={1:new Set(),2:new Set(),3:new Set()},sum={1:[0,0],2:[0,0],3:[0,0]};let over=0;
@@ -606,6 +637,11 @@ function vGradeForm(){const f=G.form;
   return `<div class="card gform"><div class="head"><h2>${G.edit?'가채점 고치기':'가채점 입력'} <span class="tag">A-401</span></h2><input type="date" id="g_date" value="${esc(f.date)}" max="${today()}" aria-label="연습 날짜"></div>
    <div class="seg" style="grid-template-columns:repeat(3,1fr)" role="radiogroup" aria-label="교시">${[1,2,3].map(p=>`<button role="radio" aria-checked="${f.period===p}" class="${f.period===p?'on':''}" data-act="g_per" data-p="${p}">${p}교시</button>`).join('')}</div>
    <p class="muted" style="margin:8px 0 0;font-size:13px">${f.period}교시 과제: ${TASKS[f.period].map(d=>`${esc(d.n)} ${d.max}점`).join(' + ')} · 문제지 배점이 다르면 과제별 배점을 고쳐 주세요.</p>
+   <details class="gpaste" ${G.pasteOpen?'open':''}><summary data-act="g_ptog">Claude 판정 붙여넣기</summary>
+    <p class="muted" style="font-size:13px;margin:8px 0">채팅에서 받은 판정 글을 그대로 붙여넣으면 아래 표가 채워집니다. 저장 전에 한 번 확인해 주세요.</p>
+    <textarea id="g_paste" rows="7" maxlength="4000" placeholder="${esc(PASTE_FMT(f.period))}">${esc(G.paste||'')}</textarea>
+    ${G.perr?.length?`<ul class="perr">${G.perr.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
+    <div style="display:flex;gap:8px;margin-top:8px"><button class="btn red sm" data-act="g_pfill">표에 채우기</button><button class="btn ghost sm" data-act="g_pclear">지우기</button></div></details>
    <div class="form2" style="margin-top:12px"><label>회차·주제<input id="g_title" maxlength="100" value="${esc(f.title)}" placeholder="예: 2026년 제2회 기출 / 모의 3회"></label>
     <label>걸린 시간(분)<input id="g_min" type="number" min="0" max="600" value="${esc(f.minutes)}" placeholder="예: 175"></label>
     <label style="align-content:end"><span><input type="checkbox" id="g_over" ${f.over?'checked':''}> 제한 시간(3시간) 초과</span></label></div>
@@ -728,6 +764,10 @@ function newWrong(s){return {date:s?.date||today(),period:s?.period||1,task_type
 $('#view').addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,f=G.form;
   const byId=(arr,id)=>arr.find(x=>x.id===id);
   if(a==='g_per'){const p=+b.dataset.p;if(p!==f.period){Object.assign(f,{period:p,tasks:newTasks(p)})}paint()}
+  if(a==='g_ptog'){e.preventDefault();G.pasteOpen=!G.pasteOpen;paint()}
+  if(a==='g_pclear'){G.paste='';G.perr=null;paint()}
+  if(a==='g_pfill'){const r=parseJudge(G.paste);G.perr=r.errs;
+    if(r.f&&!r.errs.length){G.form=r.f;G.pasteOpen=false;G.paste='';paint();toast(`${r.f.period}교시 ${r.n}개 항목을 채웠습니다. 확인 후 저장해 주세요.`);document.getElementById('g_result')?.scrollIntoView({behavior:'smooth',block:'center'})}else paint()}
   if(a==='g_gr'){const t=f.tasks[+b.dataset.t],i=+b.dataset.i;if(t){t.g[i]=t.g[i]===b.dataset.g?'':b.dataset.g;paint()}}
   if(a==='g_who'){G.who=b.dataset.uid;G.wform=null;paint()}
   if(a==='g_cancel'){G.edit=null;G.form=newForm();paint()}
@@ -771,6 +811,7 @@ $('#view').addEventListener('click',async e=>{const b=e.target.closest('[data-ac
     const ok=await xdo(sb.from('study_plan').update({phase:w.phase.slice(0,20),goal:w.goal.slice(0,100),t1:cl(w.t1),t2:cl(w.t2),t3:cl(w.t3),memo:w.memo.slice(0,200),updated:new Date().toISOString()}).eq('week',w.week),'플래너를 고쳤습니다.');if(ok){P.pl=null;paint()}}
 });
 $('#view').addEventListener('input',e=>{const t=e.target,id=t.id||'',f=G.form,w=G.wform,v=P.ev,pl=P.pl;
+  if(id==='g_paste'){G.paste=t.value;return}
   if(f&&/^g_max_\d$/.test(id)){const tk=f.tasks[+id.slice(6)];if(tk){tk.max=t.value;const r=document.getElementById('g_result');if(r)r.innerHTML=gResult(f)}return}
   if(f&&/^g_fm_\d$/.test(id)){const tk=f.tasks[+id.slice(5)];if(tk){tk.f.miss=Math.max(0,Math.min(9,parseInt(t.value)||0));const r=document.getElementById('g_result');if(r)r.innerHTML=gResult(f)}return}
   if(f){if(id==='g_title')f.title=t.value
