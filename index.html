@@ -539,13 +539,14 @@ async function loadExtra(){
     sb.from('study_plan').select('*').order('week'),
     sb.from('study_events').select('*').order('at')]);
   if(r.some(x=>x.error&&isMissing(x.error))){X.ready=false;return}
-  const bad=r.find(x=>x.error);if(bad){console.warn('extra',bad.error.message);return}
-  [X.scores,X.wrongs,X.plan,X.events]=r.map(x=>x.data||[]);X.ready=true}
+  const bad=r.find(x=>x.error);if(bad){console.warn('extra',bad.error.message);X.err=bad.error.message||'알 수 없는 오류';return}
+  [X.scores,X.wrongs,X.plan,X.events]=r.map(x=>x.data||[]);X.err='';X.ready=true}
 const isAdmin=()=>!!(me&&members.get(me)?.is_admin);
 const fmtAt=t=>{const d=new Date(t),s=ymd(d);return `${d.getMonth()+1}/${d.getDate()}(${WD[d.getDay()]}) ${hhmm(d)}`};
 const dLab=n=>n>0?'D-'+n:n===0?'D-DAY':'D+'+(-n);
 function nextEvent(){const now=Date.now();return X.events.find(e=>Date.parse(e.at)>=now-3600e3)}
 function curWeek(){const t=today();return X.plan.find(w=>t>=w.starts&&t<=w.ends)}
+const waitCard=()=>X.err?`<div class="card"><h2>불러오지 못했습니다</h2><p class="muted">서버에서 이 기능의 데이터를 읽지 못했습니다. 잠시 뒤 앱을 다시 열어 주세요. 계속되면 아래 내용을 관리자에게 알려 주세요.</p><p class="muted">${esc(X.err)}</p></div>`:`<div class="card"><p class="muted">불러오는 중…</p></div>`;
 const notReady=()=>`<div class="card"><h2>서버 준비 전</h2><p class="muted">이 기능에 필요한 데이터베이스 표가 아직 만들어지지 않았습니다. 관리자가 서버 설정을 마치면 바로 쓸 수 있습니다.</p></div>`;
 
 /* 채점 계산 */
@@ -621,7 +622,7 @@ function wCard(w){const own=w.member_id===me,ask=G.del==='w'+w.id;
    ${own?(ask?`<div class="delbox"><b>이 오답을 지울까요?</b><div style="display:flex;gap:8px;margin-top:8px"><button class="btn ghost sm" data-act="x_cancel">취소</button><button class="btn red sm" data-act="w_delok" data-id="${esc(w.id)}">삭제</button></div></div>`
      :`<div style="display:flex;gap:14px;flex-wrap:wrap"><button class="linkbtn" data-act="w_rep" data-id="${esc(w.id)}">같은 실수 또 함 (+1)</button><button class="linkbtn" data-act="w_res" data-id="${esc(w.id)}">${w.resolved?'다시 열기':'해결 표시'}</button><button class="linkbtn" data-act="w_edit" data-id="${esc(w.id)}">고치기</button><button class="linkbtn" data-act="w_del" data-id="${esc(w.id)}">삭제</button></div>`):''}</div>`}
 function vGrade(){
-  if(X.ready===false)return notReady();if(X.ready===null)return `<div class="card"><p class="muted">불러오는 중…</p></div>`;
+  if(X.ready===false)return notReady();if(X.ready===null)return waitCard();
   if(!G.who||!members.has(G.who))G.who=me||[...members.keys()][0]||null;
   if(me&&!G.form)G.form=newForm();
   const who=G.who,own=who===me;
@@ -661,7 +662,7 @@ function evForm(){const e=P.ev;
    <label style="display:block;margin-top:10px"><input type="checkbox" id="e_ver" ${e.verified?'checked':''}> 공고 원문으로 확인함</label>
    <div style="display:flex;gap:8px;margin-top:14px"><button class="btn red" data-act="e_save">저장</button><button class="btn ghost" data-act="e_cancel">취소</button></div></div>`}
 function vPlan(){
-  if(X.ready===false)return notReady();if(X.ready===null)return `<div class="card"><p class="muted">불러오는 중…</p></div>`;
+  if(X.ready===false)return notReady();if(X.ready===null)return waitCard();
   if(!P.who||!members.has(P.who))P.who=me||[...members.keys()][0]||null;
   const adm=isAdmin(),now=Date.now(),t=today(),nx=nextEvent();
   const evs=X.events.map(e=>{const past=Date.parse(e.at)<now-3600e3,n=diffD(t,ymd(new Date(e.at))),ask=P.del===e.id;

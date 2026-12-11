@@ -174,3 +174,6 @@ insert into public.study_plan(week, starts, ends, phase, goal, t1, t2, t3, memo)
  (11,'2027-02-20','2027-02-26','리허설','마지막 고강도 주간, 오답노트 2차 총정리',2,2,2,'새 과제보다 틀렸던 유형 재작도'),
  (12,'2027-02-27','2027-03-05','컨디션 조절','2/27(토) 마지막 풀세트 후 강도 낮춤',1,1,1,'3/1(월) 휴일은 가벼운 복기만')
 on conflict (week) do nothing;
+
+-- 앱 사용자(authenticated)가 새 표를 읽고 쓸 수 있도록 권한 부여 (행 단위 권한은 위 정책이 그대로 제한)
+grant select, insert, update, delete on public.study_scores, public.study_wrongs, public.study_plan, public.study_events to authenticated;
