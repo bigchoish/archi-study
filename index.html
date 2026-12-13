@@ -115,6 +115,11 @@ tr.cur td{background:var(--red-soft)}
 .cx{border:0;background:none;color:var(--mute);font-size:18px;width:32px;height:32px;cursor:pointer;flex:none}
 .cform{display:flex;gap:8px}.cform input{flex:1;min-height:42px}
 .cbtn{border:1.5px solid var(--line);background:var(--ink);color:var(--card);padding:0 16px;min-height:42px;font:inherit;font-weight:700;cursor:pointer}.cbtn:disabled{opacity:.5}
+.geo-bg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:60}
+.geo-box{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(440px,calc(100vw - 24px));background:var(--card);color:var(--ink);border:2px solid var(--line);box-shadow:6px 6px 0 var(--hair);padding:18px;z-index:61}
+.geo-box h3{margin:4px 0 6px;font-size:18px}.geo-box p{margin:0}.geo-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.geo-btns .btn{flex:1 1 auto}
+.geo-url{border:1.5px solid var(--line);padding:8px 10px;margin-top:8px}.geo-url small{color:var(--mute);font-size:12px}.geo-url code{display:block;font-size:11px;overflow-wrap:anywhere;margin:4px 0 6px;color:var(--mute)}.geo-url .r{display:flex;gap:8px}
+.geo-guide{margin-top:12px;border-top:1px dashed var(--hair);padding-top:8px}.geo-guide summary{cursor:pointer;font-weight:700}.geo-guide ol{padding-left:20px;margin:8px 0}.geo-guide li{margin:3px 0}
 #bell{position:fixed;top:calc(12px + env(safe-area-inset-top));right:max(12px,calc(env(safe-area-inset-right) + 12px));z-index:50}
 .bellbtn{position:relative;width:44px;height:44px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:grid;place-items:center;box-shadow:3px 3px 0 var(--hair)}
 .bellbtn svg{width:22px;height:22px}.badge{position:absolute;top:-8px;right:-8px;min-width:20px;height:20px;padding:0 5px;background:var(--red);color:#fff;font:600 12px "IBM Plex Mono",monospace;display:grid;place-items:center}
@@ -217,9 +222,9 @@ const subjList=str=>String(str||'').split(',').map(x=>x.trim()).filter(Boolean).
 const PENS={red:{name:'빨강',c:'#d6402b'},blue:{name:'파랑',c:'#2b5fd9'},green:{name:'초록',c:'#2f8f5b'},orange:{name:'주황',c:'#e0801f'},violet:{name:'보라',c:'#7a4fd6'},graphite:{name:'흑연',c:'#5a5f67'}};
 const PK=Object.keys(PENS);
 const LS={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
-let sb=null,me=LS.get('study_me'),gate='loading';
+let sb=null,me=LS.get('study_me'),gate='loading',SDB={};
 const mine=new Set();const MCOLS='id,name,color,joined,updated,is_admin';
-let S={start_date:'2026-11-11',exam_date:'2027-03-06',target_hours:4,target_rate:.9};
+let S={start_date:'2026-11-11',exam_date:'2027-03-06',target_hours:4,target_rate:.9,place_name:'한양빌딩 6층 (경인로 706)',place_lat:37.5109845,place_lng:126.8925905,place_radius:150};
 const members=new Map(),logs=new Map(),urls=new Map();
 const st={tab:'today',date:today(),draft:null,draftKey:'',dirty:false,setup:null,uploading:0,busy:false};
 
@@ -270,7 +275,7 @@ async function load(){
     sb.from('study_member_devices').select('member_id')]);
   for(const r of [s,m,l,md])if(r.error)throw r.error;
   mine.clear();md.data.forEach(r=>mine.add(r.member_id));
-  if(s.data)S={...S,...s.data,target_hours:Number(s.data.target_hours),target_rate:Number(s.data.target_rate)};
+  if(s.data){SDB=s.data;S={...S,...s.data,target_hours:Number(s.data.target_hours),target_rate:Number(s.data.target_rate)}}
   members.clear();m.data.forEach(r=>members.set(r.id,r));
   logs.clear();l.data.forEach(r=>{if(!logs.has(r.member_id))logs.set(r.member_id,new Map());logs.get(r.member_id).set(r.date,r)});
   if(me&&(!members.has(me)||!mine.has(me))){me=null;LS.set('study_me',null)}
@@ -498,7 +503,7 @@ function vReport(){
   <div class="card" style="margin-top:16px"><h2>월별 결산</h2><div class="scroll" style="margin-top:12px"><table><tr><th rowspan="2">월</th>${ids.map(u=>`<th colspan="3">${esc(nameOf(u))}</th>`).join('')}</tr><tr>${ids.map(()=>'<th>출석/지각/결석/휴무</th><th>출석률</th><th>공부</th>').join('')}</tr>${mrows}</table></div></div>`;
 }
 function vSetup(){
-  if(!st.setup){const m=(me&&members.get(me))||{};st.setup={name:m.name||'',color:me?penKey(me):PK[members.size%PK.length],start:S.start_date,exam:S.exam_date,th:S.target_hours,tr:Math.round(S.target_rate*100)}}
+  if(!st.setup){const m=(me&&members.get(me))||{};st.setup={name:m.name||'',color:me?penKey(me):PK[members.size%PK.length],start:S.start_date,exam:S.exam_date,th:S.target_hours,tr:Math.round(S.target_rate*100),pname:S.place_name||'',plat:S.place_lat,plng:S.place_lng,prad:S.place_radius}}
   const s=st.setup,adm=!!(me&&members.get(me)?.is_admin);
   return `<div class="cols"><div class="card"><h2>${me?'내 정보':'스터디원 등록'} <span class="tag">A-901</span></h2>
     ${me?'':`<h3>개인 PIN (숫자 4~8자리)</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="npin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="PIN" value="${esc(s.pin||'')}"><input id="npin2" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="PIN 한 번 더" value="${esc(s.pin2||'')}"></div><p class="muted" style="margin:6px 0 0">다른 기기에서 내 이름을 연결할 때 필요합니다. 본인만 알고 있어 주세요.</p>`}
@@ -508,7 +513,8 @@ function vSetup(){
    <div class="card"><h2>스터디 기본 설정 <span class="tag">공용</span></h2><p class="muted" style="margin:4px 0 12px">모든 스터디원에게 똑같이 적용됩니다. ${adm?'시험일이 공고되면 여기서 고쳐 주세요.':'관리자만 바꿀 수 있습니다.'}</p>
     <fieldset class="form2" style="border:0;padding:0;margin:0" ${adm?'':'disabled'}><label>시작일<input type="date" id="sstart" value="${esc(s.start)}"></label><label>시험일(예정)<input type="date" id="sexam" value="${esc(s.exam)}"></label>
     <label>일일 목표 공부시간(h)<input type="number" id="sth" min="0" max="24" step="0.5" value="${esc(s.th)}"></label><label>목표 출석률(%)<input type="number" id="str" min="0" max="100" value="${esc(s.tr)}"></label></fieldset>
-    ${adm?'<button class="btn" data-act="savegroup" style="margin-top:16px">기본 설정 저장</button>':''}</div></div>`;
+    ${'place_lat' in SDB?`<h3 style="margin-top:16px">스터디 장소</h3><fieldset class="form2" style="border:0;padding:0;margin:0" ${adm?'':'disabled'}><label>장소 이름<input id="spname" maxlength="40" value="${esc(s.pname)}"></label><label>인정 반경(m)<input type="number" id="sprad" min="50" max="1000" step="10" value="${esc(s.prad)}"></label><label>위도<input type="number" id="splat" step="0.000001" value="${esc(s.plat)}"></label><label>경도<input type="number" id="splng" step="0.000001" value="${esc(s.plng)}"></label></fieldset><p class="muted" style="margin:6px 0 0">좌표는 지도 검색 결과(한양빌딩)입니다. 반경은 ‘앱을 열 때 위치 확인’에 쓰이고, 휴대폰 자동화의 범위는 각자 단축어·자동화 앱에서 정합니다.</p>`:''}
+    ${adm?'<button class="btn" data-act="savegroup" style="margin-top:16px">기본 설정 저장</button>':''}</div></div>${vPlace()}`;
 }
 /* ---------- 가채점·오답노트·플래너·일정 ---------- */
 // 평가 항목: 2007 출제기준 평가요소 [공식·권고] / 비율·감점: [추정] (가채점표 문서와 같은 값)
@@ -828,7 +834,7 @@ $('#view').addEventListener('change',e=>{const t=e.target,id=t.id||'',f=G.form,w
     else if(t.classList.contains('e_rem')){const m=+t.dataset.m;v.remind=t.checked?[...new Set([...v.remind,m])].sort((a,b)=>b-a):v.remind.filter(x=>x!==m);paint()}}});
 function typingExtra(){const a=document.activeElement;return !!(a&&a.closest&&a.closest('.gform'))}
 
-function paint(){try{_paint()}finally{paintBell()}}
+function paint(){try{_paint()}finally{paintBell();paintGeo()}}
 function _paint(){
   const a=document.activeElement,fid=a&&a.id,sel=a&&a.selectionStart;
   titleBlock();
@@ -868,7 +874,7 @@ $('#view').addEventListener('click',async e=>{
     st.claim=id;st.claimHasPin=!!data;gate='claim';paint();setTimeout(()=>$('#pin')?.focus(),50)}
   if(a==='newme'){me=null;gate='app';st.tab='setup';st.setup=null;paint()}
   if(a==='browse'){me=null;gate='app';st.tab='today';paint()}
-  if(a==='switchme'||a==='backpick'){gate='pick';paint()}
+  if(a==='switchme'||a==='backpick'){gate='pick';geo.tokenAt=undefined;geo.token=null;geo.msg='';paint()}
   if(a==='delask'){st.confirmDel=st.date;paint()}
   if(a==='delcancel'){st.confirmDel=null;paint()}
   if(a==='editday'){st.date=b.dataset.d;st.dirty=false;st.tab='today';paint();scrollTo({top:0,behavior:'smooth'})}
@@ -895,6 +901,7 @@ $('#view').addEventListener('click',async e=>{
       me=id;LS.set('study_me',me);mine.add(id);try{await load()}catch(x){}}
     toast('저장했습니다.');st.setup=null;st.tab='today';paint()}
   if(a==='savegroup'){const row={start_date:s.start,exam_date:s.exam,target_hours:Number(s.th)||0,target_rate:Math.min(1,Math.max(0,(Number(s.tr)||0)/100)),updated:new Date().toISOString()};
+    if('place_lat' in SDB){const la=Number(s.plat),ln=Number(s.plng),rd=Math.round(Number(s.prad));if(!(la>33&&la<39&&ln>124&&ln<132)){toast('장소 좌표를 확인해 주세요.');return}if(!(rd>=50&&rd<=1000)){toast('반경은 50~1000m로 정해 주세요.');return}Object.assign(row,{place_name:String(s.pname||'').trim().slice(0,40),place_lat:la,place_lng:ln,place_radius:rd})}
     if(!row.start_date||!row.exam_date||row.exam_date<=row.start_date){toast('시험일은 시작일보다 뒤여야 합니다.');return}
     b.disabled=true;const {error}=await sb.from('study_settings').update(row).eq('id',1);b.disabled=false;
     if(error){toast('저장에 실패했습니다: '+errMsg(error));return}S={...S,...row};toast('기본 설정을 저장했습니다.');paint()}
@@ -907,6 +914,7 @@ $('#view').addEventListener('input',e=>{const t=e.target,d=st.draft,s=st.setup;
   else if(t.id==='npin')s.pin=t.value.replace(/\D/g,'');else if(t.id==='npin2')s.pin2=t.value.replace(/\D/g,'');
   else if(t.id==='sstart')s.start=t.value;else if(t.id==='sexam')s.exam=t.value;
   else if(t.id==='sth')s.th=t.value;else if(t.id==='str')s.tr=t.value;
+  else if(t.id==='spname')s.pname=t.value;else if(t.id==='splat')s.plat=t.value;else if(t.id==='splng')s.plng=t.value;else if(t.id==='sprad')s.prad=t.value;
 });
 $('#view').addEventListener('change',e=>{const t=e.target,d=st.draft;
   if(t.id==='date'&&t.value){st.date=t.value;st.dirty=false;st.confirmDel=null;paint()}
@@ -926,13 +934,124 @@ $('#file').addEventListener('change',async e=>{const files=[...e.target.files];e
     st.uploading--;paint()}
   st.busy=false;saveDraft(true)});
 
+/* ---------- 장소 도착·출발 입퇴실 확인 ----------
+   위치는 이 기기 안에서만 거리 계산에 쓰고 서버로 보내지 않는다. 버튼을 눌러야 기록된다. */
+const GEO_FN=SUPABASE_URL+'/functions/v1/geo';
+const geo={ask:null,busy:false,lastCheck:0,pos:null,tokenAt:undefined,token:null,msg:''};
+const geoOn=()=>LS.get('study_geo_auto')==='1';
+function geoSnooze(){try{return JSON.parse(LS.get('study_geo_snooze')||'{}')}catch(e){return {}}}
+function setSnooze(kind,ms){const s=geoSnooze();s[kind]=Date.now()+ms;LS.set('study_geo_snooze',JSON.stringify(s))}
+function distM(a,b,c,d){const R=6371000,r=x=>x*Math.PI/180,dl=r(c-a),dn=r(d-b),h=Math.sin(dl/2)**2+Math.cos(r(a))*Math.cos(r(c))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+const placeOk=()=>Number.isFinite(+S.place_lat)&&Number.isFinite(+S.place_lng)&&+S.place_radius>0;
+function getPos(){return new Promise((res,rej)=>{if(!('geolocation' in navigator))return rej(new Error('이 브라우저는 위치를 지원하지 않습니다.'));
+  navigator.geolocation.getCurrentPosition(p=>res(p.coords),rej,{enableHighAccuracy:true,timeout:15000,maximumAge:120000})})}
+// 앱을 열거나 화면으로 돌아올 때 한 번 확인 (3분 간격)
+async function geoCheck(force){
+  if(!geoOn()||gate!=='app'||!me||!mine.has(me)||geo.ask||!placeOk())return;
+  if(!force&&Date.now()-geo.lastCheck<180e3)return;geo.lastCheck=Date.now();
+  let c;try{c=await getPos()}catch(e){if(e&&e.code===1){LS.set('study_geo_auto',null);toast('위치 권한이 꺼져 있어 장소 확인을 껐습니다.')}return}
+  const dist=distM(c.latitude,c.longitude,+S.place_lat,+S.place_lng),acc=Math.min(c.accuracy||0,100),R=+S.place_radius;
+  geo.pos={dist:Math.round(dist),acc:Math.round(c.accuracy||0),at:Date.now()};
+  const t=today(),r=log(me,t)||{},sn=geoSnooze();if(st.tab==='setup')paint();
+  if(r.status==='결석'||r.status==='휴무')return;
+  if(dist-acc<=R&&(!r.check_in||r.check_out)&&!(sn.in>Date.now()))geoAsk({kind:'in',d:t,t:hhmm(new Date()),src:'app'});
+  else if(dist-acc>R+150&&live(r,t)&&!(sn.out>Date.now()))geoAsk({kind:'out',d:t,t:hhmm(new Date()),src:'app'});
+}
+function geoAsk(a){geo.ask=a;paintGeo()}
+// 알림에서 넘어온 주소: ?geo=in|out&d=YYYY-MM-DD&t=HH:MM[&ok=1]
+function geoFromUrl(){const q=new URLSearchParams(location.search),k=q.get('geo');if(!k)return null;
+  const p=new URL(location.href);['geo','d','t','ok'].forEach(x=>p.searchParams.delete(x));history.replaceState(null,'',p.pathname+p.search+p.hash);
+  const d=q.get('d')||today(),t=q.get('t')||hhmm(new Date());
+  if(!['in','out'].includes(k)||!/^\d{4}-\d\d-\d\d$/.test(d)||!/^\d\d:\d\d$/.test(t))return null;
+  return {kind:k,d,t,ok:q.get('ok')==='1',src:'push'}}
+let geoPending=null;
+async function geoAfterEnter(){const g=geoPending;geoPending=null;
+  if(g){if(gate!=='app'||!me||!mine.has(me)){toast('이 기기에 내 이름이 연결돼 있지 않아 기록하지 않았습니다.');return}
+    if(g.ok)await geoApply(g.kind,g.d,g.t);else geoAsk(g);return}
+  geoCheck(true)}
+async function geoApply(kind,d,t){
+  clearTimeout(saveTimer);if(st.dirty&&st.draft&&st.draftKey===st.date)saveDraft(true);await chain;
+  const old=log(me,d)||{},row={member_id:me,date:d,status:old.status||null,check_in:old.check_in||null,check_out:old.check_out||null,subject:old.subject||'',task:old.task||'',note:old.note||'',photos:old.photos||[],updated:new Date().toISOString()};
+  let msg;
+  if(kind==='in'){
+    if(row.check_in&&!row.check_out){toast(`이미 ${row.check_in}에 입실해 있습니다.`);return}
+    if(row.check_in&&row.check_out){row.check_out=null;msg=`퇴실을 지우고 다시 공부 중으로 바꿨습니다. (입실 ${row.check_in})`}
+    else{row.check_in=t;if(!row.status)row.status='출석';msg=`${t} 입실 기록했습니다.`}
+  }else{
+    if(!row.check_in){toast('입실 기록이 없어 퇴실을 기록하지 않았습니다.');return}
+    if(row.check_out){toast(`이미 ${row.check_out}에 퇴실했습니다.`);return}
+    if(toMin(t)<toMin(row.check_in)&&d===today()){toast('퇴실 시각이 입실보다 빨라 기록하지 않았습니다.');return}
+    row.check_out=t;msg=`${t} 퇴실 기록했습니다. 수고하셨어요!`}
+  geo.busy=true;paintGeo();
+  await queue(async()=>{const {error}=await sb.from('study_logs').upsert(row,{onConflict:'member_id,date'});if(error)throw error;
+    if(!logs.has(me))logs.set(me,new Map());logs.get(me).set(d,row);if(st.date===d){st.draftKey='';st.dirty=false}geo.ask=null;toast(msg)});
+  geo.busy=false;paint()}
+function paintGeo(){let el=document.getElementById('geo');if(!el){el=document.createElement('div');el.id='geo';document.body.appendChild(el)}
+  const a=geo.ask;if(!a||gate!=='app'||!me){el.innerHTML='';return}
+  const now=hhmm(new Date()),r=log(me,a.d)||{},resume=a.kind==='in'&&r.check_in&&r.check_out,diff=a.d===today()&&Math.abs(toMin(now)-toMin(a.t))>=5;
+  const when=a.src==='push'?`${a.d===today()?'':a.d.slice(5).replace('-','/')+' '}${a.t}에 ${a.kind==='in'?'도착':'벗어남'}`:'지금 위치 기준';
+  const head=a.kind==='in'?'📍 스터디 장소 근처예요':'🚶 스터디 장소를 벗어났어요';
+  const body=a.kind==='in'?(resume?`오늘 퇴실(${esc(r.check_out)})을 지우고 다시 공부 중으로 바꿀까요?`:'입실로 기록할까요?'):`퇴실로 기록할까요? 점심 등 잠깐 나온 거면 ‘잠깐 외출’을 눌러 주세요. 기록은 그대로 공부 중입니다.`;
+  const dis=geo.busy?'disabled':'';
+  const yes=a.kind==='in'?(resume?`<button class="btn red" data-gact="yes" data-t="${esc(a.t)}" ${dis}>다시 공부 중으로</button>`:`<button class="btn red" data-gact="yes" data-t="${esc(a.t)}" ${dis}>${esc(a.t)} 입실</button>${diff?`<button class="btn" data-gact="yes" data-t="${now}" ${dis}>지금(${now}) 입실</button>`:''}`)
+    :`<button class="btn red" data-gact="yes" data-t="${esc(a.t)}" ${dis}>${esc(a.t)} 퇴실</button>${diff?`<button class="btn" data-gact="yes" data-t="${now}" ${dis}>지금(${now}) 퇴실</button>`:''}`;
+  const no=a.kind==='in'?`<button class="btn ghost" data-gact="no" ${dis}>아니요</button>`:`<button class="btn ghost" data-gact="away" ${dis}>잠깐 외출</button>`;
+  el.innerHTML=`<div class="geo-bg"></div><div class="geo-box" role="dialog" aria-modal="true" aria-label="${head}"><small class="muted">${esc(when)}${geo.pos&&a.src==='app'?` · 장소까지 약 ${geo.pos.dist}m`:''}</small><h3>${head}</h3><p>${body}</p><div class="geo-btns">${yes}${no}</div><p class="muted" style="font-size:12px;margin:10px 0 0">버튼을 누르기 전에는 아무것도 기록되지 않습니다.</p></div>`}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-gact]');if(!b)return;const a=b.dataset.gact,g=geo.ask;
+  if(a==='yes'&&g){await geoApply(g.kind,g.d,b.dataset.t||g.t);return}
+  if(a==='no'){if(g&&g.src==='app')setSnooze('in',(24*60-toMin(hhmm(new Date())))*60e3);geo.ask=null;paintGeo()}
+  if(a==='away'){if(g&&g.src==='app')setSnooze('out',90*60e3);geo.ask=null;paintGeo();toast('잠깐 외출로 두었습니다. 기록은 그대로 공부 중입니다.')}
+  if(a==='auto'){if(geoOn()){LS.set('study_geo_auto',null);geo.pos=null;paint();toast('이 기기에서 장소 확인을 껐습니다.');return}
+    try{b.disabled=true;await getPos();LS.set('study_geo_auto','1');toast('앱을 열 때 장소를 확인합니다.');geo.lastCheck=0;geoCheck(true)}
+    catch(x){toast(x&&x.code===1?'위치 권한을 허용해야 켤 수 있습니다. 휴대폰 설정에서 이 앱(브라우저)의 위치를 허용해 주세요.':'위치를 확인하지 못했습니다: '+(x?.message||x))}finally{b.disabled=false;paint()}}
+  if(a==='issue'){if(geo.tokenAt&&!confirm('새 주소를 만들면 예전 주소는 더 이상 작동하지 않습니다. 계속할까요?'))return;
+    b.disabled=true;const {data,error}=await sb.rpc('study_geo_token_issue',{m:me});b.disabled=false;
+    if(error){toast('주소를 만들지 못했습니다: '+errMsg(error));return}geo.token=data;geo.tokenAt=new Date().toISOString();LS.set('study_geo_tok_'+me,data);toast('자동화 주소를 만들었습니다.');paint()}
+  if(a==='revoke'){if(!confirm('자동화 주소를 끌까요? 휴대폰 자동화가 더 이상 알림을 보내지 못합니다.'))return;
+    const {error}=await sb.rpc('study_geo_token_revoke',{m:me});if(error){toast(errMsg(error));return}geo.token=null;geo.tokenAt=null;LS.set('study_geo_tok_'+me,null);toast('자동화 주소를 껐습니다.');paint()}
+  if(a==='copy'){const u=b.dataset.u;try{await navigator.clipboard.writeText(u);toast('주소를 복사했습니다.')}catch(x){prompt('주소를 길게 눌러 복사해 주세요.',u)}}
+  if(a==='test'){b.disabled=true;try{const r=await fetch(b.dataset.u);toast(await r.text())}catch(x){toast('주소를 부르지 못했습니다.')}finally{b.disabled=false}}
+});
+async function geoTokenLoad(){if(!me||geo.tokenAt!==undefined)return;geo.tokenAt=null;
+  const {data,error}=await sb.rpc('study_geo_token_status',{m:me});if(error){geo.tokenAt=undefined;geo.msg='server';paint();return}
+  geo.tokenAt=data||null;geo.token=data?LS.get('study_geo_tok_'+me):null;paint()}
+function vPlace(){
+  if(!me)return '';
+  if(geo.tokenAt===undefined&&geo.msg!=='server')setTimeout(geoTokenLoad,0);
+  const u=k=>`${GEO_FN}?k=${k}&t=${encodeURIComponent(geo.token||'')}`;
+  const pushOk=nst.push==='on';
+  const urls=geo.token?`<div class="geo-url"><small>도착용 주소</small><code>${esc(u('in'))}</code><div class="r"><button class="btn sm" data-gact="copy" data-u="${esc(u('in'))}">복사</button><button class="btn ghost sm" data-gact="test" data-u="${esc(u('in'))}">시험 호출</button></div></div>
+      <div class="geo-url"><small>출발용 주소</small><code>${esc(u('out'))}</code><div class="r"><button class="btn sm" data-gact="copy" data-u="${esc(u('out'))}">복사</button><button class="btn ghost sm" data-gact="test" data-u="${esc(u('out'))}">시험 호출</button></div></div>`
+    :geo.tokenAt?`<p class="muted">자동화 주소가 이미 있습니다(${esc(String(geo.tokenAt).slice(0,10))}). 주소는 만든 기기에만 보입니다. 이 기기에서 보려면 새로 만들어 주세요.</p>`:'';
+  return `<div class="card" style="margin-top:16px"><h2>장소 도착·출발 확인 <span class="tag">A-902</span></h2>
+    <p class="muted" style="margin:4px 0 12px">스터디 장소: <b>${esc(S.place_name||'미정')}</b> · 반경 ${esc(S.place_radius||'-')}m. 장소에 오가면 입실·퇴실을 <b>물어보기만</b> 하고, 버튼을 눌러야 기록됩니다. 내 위치는 휴대폰 안에서만 쓰고 서버에 보내지 않습니다.</p>
+    <h3>1. 앱을 열 때 위치 확인 <small class="muted">(이 기기)</small></h3>
+    <p class="muted" style="margin:0 0 8px">앱을 열었을 때 장소 근처인데 입실 전이면 ‘입실할까요?’, 공부 중인데 장소를 벗어났으면 ‘퇴실할까요? / 잠깐 외출’을 띄웁니다.${geo.pos&&geoOn()?` 최근 확인: 장소까지 약 ${geo.pos.dist}m (오차 ±${geo.pos.acc}m)`:''}</p>
+    <button class="btn ${geoOn()?'ghost':''}" data-gact="auto" ${placeOk()?'':'disabled'}>${geoOn()?'끄기':'켜기 (위치 권한 필요)'}</button>
+    <h3 style="margin-top:18px">2. 앱이 닫혀 있어도 도착·출발 알림 <small class="muted">(휴대폰 자동화)</small></h3>
+    <p class="muted" style="margin:0 0 8px">휴대폰 자동화가 장소 도착·출발 때 아래 주소를 부르면, 내 휴대폰에 확인 알림이 옵니다. ${pushOk?'이 기기는 휴대폰 알림이 켜져 있어요.':'먼저 오른쪽 위 🔔에서 <b>휴대폰 알림</b>을 켜 주세요.'} 주소는 나만 쓰는 열쇠라 다른 사람과 나누지 마세요.</p>
+    ${geo.msg==='server'?'<p class="muted">서버 준비 전입니다. 잠시 후 다시 열어 주세요.</p>':`${urls}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn" data-gact="issue">${geo.tokenAt?'주소 새로 만들기':'자동화 주소 만들기'}</button>${geo.tokenAt?'<button class="btn ghost" data-gact="revoke">자동화 끄기</button>':''}</div>`}
+    <details class="geo-guide"><summary>아이폰 설정 방법 (iOS 17 이상)</summary><ol>
+      <li>위에서 <b>도착용 주소</b>를 복사합니다.</li>
+      <li>단축어 앱 → 아래 <b>자동화</b> → 오른쪽 위 <b>+</b> → <b>도착</b>을 고릅니다.</li>
+      <li>위치에서 ‘경인로 706’을 검색해 고르고, 지도의 원을 끌어 범위를 정합니다(건물 주변 100~200m 권장).</li>
+      <li>시간은 ‘언제든지’, 실행은 <b>즉시 실행</b>을 고르고 다음 → <b>새로운 빈 단축어</b>.</li>
+      <li>동작 추가에서 <b>URL 콘텐츠 가져오기</b>(Get Contents of URL)를 넣고, URL 칸에 복사한 주소를 붙여 넣습니다.</li>
+      <li>같은 방법으로 <b>출발</b> 자동화를 하나 더 만들고 <b>출발용 주소</b>를 넣습니다.</li></ol>
+      <p class="muted">자동화가 돌 때마다 ‘자동화 실행’ 알림이 함께 뜹니다(아이폰 기본 동작). 아이폰은 알림 안에 버튼이 없어서, 알림을 누르면 앱에서 ‘입실 / 아니요’, ‘퇴실 / 잠깐 외출’을 고릅니다.</p></details>
+    <details class="geo-guide"><summary>갤럭시 설정 방법</summary>
+      <p>안드로이드는 알림 안에 바로 <b>입실 기록 / 아니요</b>, <b>퇴실 기록 / 잠깐 외출</b> 버튼이 나옵니다.</p>
+      <p>휴대폰 기본 ‘모드 및 루틴’에 웹 주소를 부르는 동작이 있는지는 확인하지 못했습니다. 위치 도착·출발 때 웹 주소를 부를 수 있는 자동화 앱(예: MacroDroid의 ‘지오펜스’ 트리거 + ‘HTTP 요청’ 동작)에 도착용·출발용 주소를 하나씩 넣으면 됩니다. 앱을 따로 깔기 싫다면 1번(앱을 열 때 위치 확인)만 켜도 됩니다.</p></details>
+  </div>`}
+
 /* ---------- 시작 ---------- */
 async function enter(){gate='loading';paint();
   try{await load()}catch(e){gate=errMsg(e);paint();return}
   if(me&&members.has(me)&&mine.has(me))gate='app';else if(members.size)gate='pick';else{gate='app';st.tab='setup'}
-  setStatus('');paint();if('Notification' in window&&Notification.permission==='granted')pushCheck().then(paintBell)}
+  setStatus('');paint();if('Notification' in window&&Notification.permission==='granted')pushCheck().then(paintBell);geoAfterEnter()}
 async function init(){
   {const qt=new URLSearchParams(location.search).get('tab');if(['today','team','report','grade','plan','setup'].includes(qt))st.tab=qt}
+  geoPending=geoFromUrl();
   paint();
   if(!window.supabase?.createClient){gate='앱 구성 요소를 불러오지 못했습니다. 새로고침해 주세요.';paint();return}
   sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
@@ -942,7 +1061,8 @@ async function init(){
     if(!ok){gate='passcode';paint();return}
     await enter()}catch(e){gate=errMsg(e);paint()}}
 setInterval(()=>{if(document.visibilityState!=='visible')return;if(gate==='app'&&st.tab==='today'&&st.draft&&live(st.draft,st.date)&&document.activeElement?.tagName!=='INPUT'&&document.activeElement?.tagName!=='TEXTAREA')paint();refresh()},30000);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refresh()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){refresh();geoCheck()}});
+// 앱이 이미 열려 있을 때 알림을 누르면 서비스 워커가 주소만 바꿔 다시 연다 → init에서 처리
 init();
 }
 </script>
