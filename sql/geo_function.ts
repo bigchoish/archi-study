@@ -11,6 +11,7 @@ const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
 const MSG: Record<string, string> = {
   sent: "확인 알림을 보냈어요. 알림에서 버튼을 눌러야 기록됩니다.",
   already_in: "이미 입실 중이라 알림을 보내지 않았어요.",
+  away_now: "이미 외출 중으로 기록돼 있어 알림을 보내지 않았어요.",
   not_in: "오늘 입실 기록이 없어 퇴실 알림을 보내지 않았어요.",
   off_day: "오늘은 결석·휴무로 표시돼 있어 알림을 보내지 않았어요.",
   unknown: "주소가 맞지 않아요. 앱에서 자동화 주소를 다시 만들어 주세요.",

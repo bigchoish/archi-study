@@ -65,6 +65,10 @@ h3{font-size:13px;color:var(--mute);font-weight:600;margin:18px 0 8px}
 .tbox small{color:var(--mute);font-size:12px}
 .tbox .r{display:flex;gap:8px;align-items:center;margin-top:4px}
 .tbox input{flex:1;font-family:"IBM Plex Mono",monospace;font-size:20px;border:0;border-bottom:1px solid var(--hair);background:transparent;padding:4px 0;min-height:40px;color:var(--ink)}
+.brks{display:grid;gap:6px}
+.brow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.brow input{font-family:"IBM Plex Mono",monospace;font-size:16px;border:0;border-bottom:1px solid var(--hair);background:transparent;padding:4px 0;min-height:36px;color:var(--ink);width:7.5em}
+.brbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .big{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-top:14px;padding-top:12px;border-top:1px dashed var(--hair)}
 .big .v{font-size:44px;line-height:1;font-weight:600}.big .v small{font-size:18px;color:var(--mute)}
 input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:0;padding:9px 11px;min-height:44px}
@@ -234,10 +238,25 @@ function penKey(uid){const m=members.get(uid);if(m&&PENS[m.color])return m.color
 function pen(uid){return PENS[penKey(uid)].c}
 function nameOf(uid){return members.get(uid)?.name||'스터디원'}
 function log(uid,date){return logs.get(uid)?.get(date)}
-function minutes(r,date){if(!r||!r.check_in)return 0;const a=toMin(r.check_in);let b=toMin(r.check_out);
-  if(b==null){if(date!==today())return 0;b=toMin(hhmm(new Date()));}
-  if(b<a)b+=1440;return Math.max(0,b-a)}
+const HM=/^\d\d:\d\d$/;
+// 외출 기록: breaks=[{out:'12:10',in:'13:05'}], 돌아오기 전이면 in=null
+function brk(r){return Array.isArray(r&&r.breaks)?r.breaks.filter(x=>x&&HM.test(x.out||'')):[]}
+function openBrk(r){const l=brk(r),x=l[l.length-1];return x&&!HM.test(x.in||'')?x:null}
+function cleanBrk(l){return (l||[]).filter(x=>x&&HM.test(x.out||'')).map(x=>({out:x.out,in:HM.test(x.in||'')?x.in:null})).slice(0,20)}
+// 입실~퇴실 [시작,끝] (분, 자정 넘으면 +1440). 지난 날짜인데 퇴실이 없으면 null
+function span(r,date){if(!r||!r.check_in)return null;const a=toMin(r.check_in);let b=toMin(r.check_out);
+  if(b==null){if(date!==today())return null;b=toMin(hhmm(new Date()));}
+  if(b<a)b+=1440;return [a,b]}
+// 실제 공부 구간: 입실~퇴실에서 외출 구간(겹치면 합침)을 뺀 목록
+function segs(r,date){const sp=span(r,date);if(!sp)return [];const [a,b]=sp,rel=m=>m<a&&b>1440?m+1440:m;
+  const gaps=brk(r).map(x=>{const o=rel(toMin(x.out)),i=HM.test(x.in||'')?rel(toMin(x.in)):b;return i<o?null:[Math.max(a,o),Math.min(b,i)]})
+    .filter(g=>g&&g[1]>g[0]).sort((p,q)=>p[0]-q[0]);
+  const out=[];let c=a;gaps.forEach(([o,i])=>{if(o>c)out.push([c,o]);c=Math.max(c,i)});if(b>c)out.push([c,b]);return out}
+function minutes(r,date){return segs(r,date).reduce((s,[p,q])=>s+q-p,0)}
+function awayMin(r,date){const sp=span(r,date);return sp?Math.max(0,sp[1]-sp[0]-minutes(r,date)):0}
 function live(r,date){return !!(r&&r.check_in&&!r.check_out&&date===today())}
+function away(r,date){return live(r,date)&&!!openBrk(r)}
+const outTxt=m=>m>=60?`${Math.floor(m/60)}시간${m%60?` ${m%60}분`:''}`:`${m}분`;
 function stats(uid,from,to){const o={출석:0,지각:0,결석:0,휴무:0,rec:0,min:0};
   (logs.get(uid)||new Map()).forEach((r,d)=>{if(d<from||d>to)return;if(r.status&&o[r.status]!=null){o[r.status]++;o.rec++}o.min+=minutes(r,d)});
   const den=o.출석+o.지각+o.결석;o.rate=den?(o.출석+o.지각)/den:0;const att=o.출석+o.지각;o.avg=att?o.min/60/att:0;
@@ -295,7 +314,7 @@ function queue(fn){chain=chain.then(fn).catch(e=>toast('저장에 실패했습�
 let saveTimer=null;
 function saveDraft(now){clearTimeout(saveTimer);const go=()=>{
   const d=st.draft;if(!d||!me)return;const date=st.date;
-  const row={member_id:me,date,status:d.status||null,check_in:d.check_in||null,check_out:d.check_out||null,subject:d.subject||'',task:d.task||'',note:d.note||'',photos:d.photos||[],updated:new Date().toISOString()};
+  const row={member_id:me,date,status:d.status||null,check_in:d.check_in||null,check_out:d.check_out||null,breaks:cleanBrk(d.breaks),subject:d.subject||'',task:d.task||'',note:d.note||'',photos:d.photos||[],updated:new Date().toISOString()};
   queue(async()=>{const {error}=await sb.from('study_logs').upsert(row,{onConflict:'member_id,date'});if(error)throw error;
     if(!logs.has(me))logs.set(me,new Map());logs.get(me).set(date,row);st.dirty=false})};
   if(now)go();else saveTimer=setTimeout(go,700)}
@@ -310,10 +329,11 @@ function drawSection(el){
   ids.forEach((uid,i)=>{const r=log(uid,date),y=T+i*RH,c=pen(uid),pid='h'+i;
     defs+=`<pattern id="${pid}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="${c}" opacity=".12"/><line x1="0" y1="0" x2="0" y2="6" stroke="${c}" stroke-width="2"/></pattern>`;
     g+=`<text x="0" y="${y+RH/2+4}" font-size="13" font-weight="700" fill="var(--ink)">${esc(nameOf(uid).slice(0,narrow?4:6))}</text><line x1="${L}" y1="${y+RH-2}" x2="${W-R}" y2="${y+RH-2}" stroke="var(--hair)" stroke-dasharray="2 3"/>`;
-    if(r&&r.check_in){let a=toMin(r.check_in),b=r.check_out?toMin(r.check_out):(date===today()?toMin(hhmm(new Date())):a);if(b<a)b+=1440;
-      const xa=sx(Math.max(x0,Math.min(x1,a))),xb=sx(Math.max(x0,Math.min(x1,b))),w=Math.max(3,xb-xa);
-      g+=`<rect x="${xa}" y="${y+7}" width="${w}" height="${RH-16}" fill="url(#${pid})" stroke="${c}" stroke-width="1.5" ${live(r,date)?'class="live"':''}/>`;
-      const lab=narrow?`${fmtH(minutes(r,date))}h`:`${r.check_in}–${r.check_out||'진행 중'} · ${fmtH(minutes(r,date))}h`,lw=lab.length*7.2;
+    if(r&&r.check_in){const sp=span(r,date)||[toMin(r.check_in),toMin(r.check_in)],sg=segs(r,date),X=m=>sx(Math.max(x0,Math.min(x1,m))),xa=X(sp[0]),xb=Math.max(xa+3,X(sp[1])),aw=away(r,date),am=awayMin(r,date);
+      if(am)g+=`<line x1="${xa}" y1="${y+RH/2-1}" x2="${xb}" y2="${y+RH/2-1}" stroke="${c}" stroke-width="1" stroke-dasharray="3 3" opacity=".7"/>`;
+      (sg.length?sg:[sp]).forEach(([p,q],k,arr)=>{const xp=X(p),w=Math.max(3,X(q)-xp);
+        g+=`<rect x="${xp}" y="${y+7}" width="${w}" height="${RH-16}" fill="url(#${pid})" stroke="${c}" stroke-width="1.5" ${live(r,date)&&!aw&&k===arr.length-1?'class="live"':''}/>`});
+      const lab=narrow?`${fmtH(minutes(r,date))}h${aw?' · 외출 중':''}`:`${r.check_in}–${r.check_out||(aw?'외출 중':'진행 중')} · ${fmtH(minutes(r,date))}h${am?` (외출 ${outTxt(am)} 제외)`:''}`,lw=lab.length*7.2;
       const right=xb+6+lw<W-R,lx=right?xb+6:Math.max(L+lw,xa-6);
       g+=`<text x="${lx}" y="${y+RH/2+4}" font-size="12" fill="var(--ink)" text-anchor="${right?'start':'end'}" font-family="IBM Plex Mono,monospace">${esc(lab)}</text>`;
     }else{g+=`<text x="${L+6}" y="${y+RH/2+4}" font-size="12.5" fill="var(--mute)">${r&&r.status?esc(r.status):'기록 없음'}</text>`}
@@ -352,7 +372,7 @@ function typingComment(){const a=document.activeElement;return !!(a&&a.dataset&&
 const APP='study',SEEN_KEY='study_seen';
 function ACT_EVENTS(since){const out=[],from=addD(today(),-2);
   logs.forEach((m,uid)=>{if(mine.has(uid))return;m.forEach((r,d)=>{if(d<from||!r.check_in)return;const t=Date.parse(r.updated||'');if(!(t>since))return;
-    out.push({t,icon:'📐',title:`${nameOf(uid)} 입실 ${r.check_in}`,body:r.check_out?`${r.check_in}–${r.check_out} · ${fmtH(minutes(r,d))}시간`:'공부 중',sub:d.slice(5).replace('-','/'),go:{u:uid,d}})})});return out}
+    out.push({t,icon:'📐',title:`${nameOf(uid)} 입실 ${r.check_in}`,body:r.check_out?`${r.check_in}–${r.check_out} · ${fmtH(minutes(r,d))}시간${awayMin(r,d)?` (외출 ${outTxt(awayMin(r,d))} 제외)`:''}`:(away(r,d)?'외출 중':'공부 중'),sub:d.slice(5).replace('-','/'),go:{u:uid,d}})})});return out}
 function GO_EVENT(it){if(it.go.tab){st.tab=it.go.tab;paint();scrollTo({top:0});return}if(mine.has(it.go.u)){me=it.go.u;st.tab='today';st.date=it.go.d;st.dirty=false;st.draftKey=''}else st.tab='team';paint();scrollTo({top:0})}
 /* ---------- 알림 (앱 안 알림함 + 휴대폰 푸시) ---------- */
 const VAPID_PUBLIC='BKjv9Rxvrs8iELI3CGaVCyxcrOQFyopOY4sUOn0y_9qnlDXPL1Gb2qNcbjJr7qePjCm5-qRdhpwL8o3zadI7iDI';
@@ -430,8 +450,8 @@ function vGate(){
 function vToday(){
   if(!me)return `<div class="card"><h2>지금은 둘러보기 중입니다</h2><p class="muted">내 이름을 이 기기에 연결하면 출석을 기록할 수 있습니다. 아래 작업 단면과 다른 탭은 그대로 볼 수 있어요.</p><button class="btn red" data-act="backpick">내 이름 연결하기</button></div><div class="card" style="margin-top:16px"><h2>오늘의 작업 단면 <span class="tag">S-01</span></h2>${section(today())}</div>`;
   const key=st.date;
-  if(st.draftKey!==key||!st.dirty){const r=log(me,key)||{};st.draft={status:r.status||'',check_in:r.check_in||'',check_out:r.check_out||'',subject:r.subject||'',task:r.task||'',note:r.note||'',photos:[...(r.photos||[])]};st.draftKey=key}
-  const d=st.draft,isToday=key===today(),m=minutes(d,key),goalPct=Math.min(100,m/(S.target_hours*60)*100);
+  if(st.draftKey!==key||!st.dirty){const r=log(me,key)||{};st.draft={status:r.status||'',check_in:r.check_in||'',check_out:r.check_out||'',breaks:(r.breaks||[]).map(x=>({out:x.out||'',in:x.in||''})),subject:r.subject||'',task:r.task||'',note:r.note||'',photos:[...(r.photos||[])]};st.draftKey=key}
+  const d=st.draft,isToday=key===today(),m=minutes(d,key),am=awayMin(d,key),ob=openBrk(d),goalPct=Math.min(100,m/(S.target_hours*60)*100);
   const segCls={출석:'',지각:'late',결석:'abs',휴무:'off'};
   const ph=d.photos.map(p=>`<figure>${photoSrc(p)?`<img loading="lazy" src="${esc(photoSrc(p))}" alt="작도 사진">`:''}<button data-act="rmphoto" data-id="${esc(p)}" aria-label="사진 삭제">×</button></figure>`).join('');
   return `${weekMini()}<div class="card" style="margin-bottom:16px"><h2>오늘의 작업 단면 <span class="tag">S-01</span></h2><p class="muted" style="margin:4px 0 10px">${esc(key)} (${wd(key)}) · 06시 ~ 다음날 02시</p>${section(key)}
@@ -445,7 +465,10 @@ function vToday(){
       <div class="tbox"><small>입실</small><div class="r"><input type="time" id="tin" value="${esc(d.check_in)}" aria-label="입실 시각">${isToday?`<button class="btn sm" data-act="now" data-f="check_in">지금</button>`:''}</div></div>
       <div class="tbox"><small>퇴실</small><div class="r"><input type="time" id="tout" value="${esc(d.check_out)}" aria-label="퇴실 시각">${isToday?`<button class="btn sm ${d.check_in&&!d.check_out?'red':''}" data-act="now" data-f="check_out">지금</button>`:''}</div></div>
     </div>
-    <div class="big"><div><small class="muted">${live(d,key)?'<span class="live" style="color:var(--red)">● 공부 중</span>':'공부 시간'}</small><div class="v num">${fmtH(m)}<small> h</small></div></div>
+    <h3>외출 <small class="muted" style="font-weight:400;font-size:12px">점심 등 자리를 비운 시간은 공부시간에서 빠집니다</small></h3>
+    <div class="brks">${d.breaks.map((x,i)=>`<div class="brow"><input type="time" data-bi="${i}" data-bf="out" value="${esc(x.out)}" aria-label="외출 ${i+1} 나간 시각"><span class="muted">~</span><input type="time" data-bi="${i}" data-bf="in" value="${esc(x.in)}" aria-label="외출 ${i+1} 돌아온 시각">${HM.test(x.out)&&!HM.test(x.in)?`<small class="${isToday&&!d.check_out?'live':'muted'}" style="${isToday&&!d.check_out?'color:var(--red)':''}">${isToday&&!d.check_out?'외출 중':'복귀 전'}</small>`:''}<button class="linkbtn" data-act="brdel" data-i="${i}" aria-label="외출 ${i+1} 삭제">삭제</button></div>`).join('')||`<p class="muted" style="margin:0;font-size:13px">외출 기록이 없습니다.</p>`}</div>
+    <div class="brbtns">${isToday&&live(d,key)?(ob?`<button class="btn red sm" data-act="brback">지금 복귀</button>`:`<button class="btn sm" data-act="brout">지금 외출</button>`):''}<button class="btn ghost sm" data-act="bradd">+ 외출 직접 추가</button></div>
+    <div class="big"><div><small class="muted">${live(d,key)?(ob?`<span style="color:var(--mute)">◌ 외출 중 · ${esc(ob.out)}~</span>`:'<span class="live" style="color:var(--red)">● 공부 중</span>'):'실제 공부 시간'}</small><div class="v num">${fmtH(m)}<small> h</small></div>${am?`<small class="muted">외출 ${outTxt(am)} 제외</small>`:''}</div>
       <div style="flex:1;max-width:200px"><small class="muted">목표 ${S.target_hours}h 대비 ${Math.round(goalPct)}%</small><div class="hbar" style="margin-top:6px"><i style="width:${goalPct}%;background:${pen(me)}"></i></div></div></div>
     </div><div>
     <h3>학습내용</h3>
@@ -468,7 +491,7 @@ function vTeam(){
   const ids=[...members.keys()],t=today();if(!ids.length)return `<div class="card"><p class="muted">아직 스터디원이 없습니다.</p></div>`;
   const [wa,wb]=weekRange();
   const cards=ids.map(u=>{const r=log(u,t),w=stats(u,wa,wb),tgt=S.target_hours*7*60,p=Math.min(100,w.min/tgt*100);
-    const state=live(r,t)?`<span class="state in">공부 중 · ${esc(r.check_in)}~</span>`:r&&r.check_out?`<span class="state">퇴실 · ${fmtH(minutes(r,t))}h</span>`:r&&r.status?`<span class="state">${esc(r.status)}</span>`:`<span class="state" style="color:var(--mute)">미기록</span>`;
+    const state=away(r,t)?`<span class="state">외출 중 · ${esc(openBrk(r).out)}~</span>`:live(r,t)?`<span class="state in">공부 중 · ${esc(r.check_in)}~</span>`:r&&r.check_out?`<span class="state">퇴실 · ${fmtH(minutes(r,t))}h</span>`:r&&r.status?`<span class="state">${esc(r.status)}</span>`:`<span class="state" style="color:var(--mute)">미기록</span>`;
     return `<div class="card"><div class="head" style="margin:0 0 10px"><span class="who"><span class="pen" style="background:${pen(u)}"></span>${esc(nameOf(u))}${u===me?' <span class="muted" style="font-weight:400">· 나</span>':''}</span>${state}</div>
       <small class="muted">이번 주 (${esc(wa.slice(5))}~${esc(wb.slice(5))}) · ${w.출석+w.지각}일 출석</small>
       <div class="num" style="font-size:28px;font-weight:600">${fmtH(w.min)}<small class="muted" style="font-size:14px"> / ${S.target_hours*7}h</small></div>
@@ -476,7 +499,7 @@ function vTeam(){
   const all=[];ids.forEach(u=>(logs.get(u)||new Map()).forEach((r,d)=>{if(r.task||r.note||(r.photos||[]).length||r.check_in)all.push({u,d,r})}));
   all.sort((a,b)=>a.d<b.d?1:a.d>b.d?-1:String(b.r.updated||'').localeCompare(String(a.r.updated||'')));
   const feed=all.slice(0,40).map(({u,d,r})=>`<div class="card"><div class="head" style="margin:0"><span class="who"><span class="pen" style="background:${pen(u)}"></span>${esc(nameOf(u))}</span><span class="muted num">${esc(d)} (${wd(d)})</span></div>
-    <div class="chips" style="margin-top:8px">${r.status?`<span class="state">${esc(r.status)}</span>`:''}${r.check_in?`<span class="state num">${esc(r.check_in)}–${esc(r.check_out||'…')} · ${fmtH(minutes(r,d))}h</span>`:''}${subjList(r.subject).map(x=>`<span class="state">${esc(x)}</span>`).join('')}</div>
+    <div class="chips" style="margin-top:8px">${r.status?`<span class="state">${esc(r.status)}</span>`:''}${r.check_in?`<span class="state num">${esc(r.check_in)}–${esc(r.check_out||'…')} · ${fmtH(minutes(r,d))}h</span>`:''}${awayMin(r,d)?`<span class="state">외출 ${outTxt(awayMin(r,d))} 제외</span>`:''}${subjList(r.subject).map(x=>`<span class="state">${esc(x)}</span>`).join('')}</div>
     ${u===me?`<button class="linkbtn" style="margin-top:8px" data-act="editday" data-d="${esc(d)}">이 기록 고치기·삭제</button>`:''}
     ${r.task?`<p style="margin:10px 0 0;font-weight:600">${esc(r.task)}</p>`:''}${r.note?`<p style="margin:6px 0 0">${esc(r.note)}</p>`:''}
     ${(r.photos||[]).length?`<div class="photos">${r.photos.map(p=>`<figure>${photoSrc(p)?`<img loading="lazy" src="${esc(photoSrc(p))}" alt="${esc(nameOf(u))}의 작도 사진">`:''}</figure>`).join('')}</div>`:''}
@@ -886,7 +909,15 @@ $('#view').addEventListener('click',async e=>{
   if(a==='status'){d.status=d.status===b.dataset.s?'':b.dataset.s;st.dirty=true;saveDraft(true);paint()}
   if(a==='subj'){const v=b.dataset.s,l=subjList(d.subject);const nl=l.includes(v)?l.filter(x=>x!==v):[...l,v];
     d.subject=SUBJ.map(o=>o.v).filter(x=>nl.includes(x)).concat(nl.filter(x=>!SUBJ.some(o=>o.v===x))).join(', ');st.dirty=true;saveDraft(true);paint()}
-  if(a==='now'){const f=b.dataset.f;d[f]=hhmm(new Date());if(f==='check_in'&&!d.status)d.status='출석';st.dirty=true;saveDraft(true);paint();toast(f==='check_in'?'입실 기록했습니다.':'퇴실 기록했습니다. 수고하셨어요!')}
+  if(a==='now'){const f=b.dataset.f,now=hhmm(new Date()),ob=openBrk(d);let msg=f==='check_in'?'입실 기록했습니다.':'퇴실 기록했습니다. 수고하셨어요!';
+    if(f==='check_in'&&d.check_in&&d.check_out&&st.date===today()){d.breaks=[...(d.breaks||[]),{out:d.check_out,in:now}];d.check_out='';msg=`퇴실(${d.breaks[d.breaks.length-1].out})~지금을 외출로 두고 다시 공부 중으로 바꿨습니다.`}
+    else if(f==='check_out'&&ob&&!d.check_out){d.breaks=d.breaks.filter(x=>x!==ob);d.check_out=ob.out;msg=`외출 중이라 나간 시각 ${ob.out}을 퇴실로 기록했습니다.`}
+    else{d[f]=now;if(f==='check_in'&&!d.status)d.status='출석'}
+    st.dirty=true;saveDraft(true);paint();toast(msg)}
+  if(a==='brout'){const now=hhmm(new Date());d.breaks=[...(d.breaks||[]),{out:now,in:''}];st.dirty=true;saveDraft(true);paint();toast(`${now} 외출 기록했습니다. 돌아오면 ‘지금 복귀’를 눌러 주세요.`)}
+  if(a==='brback'){const ob=openBrk(d);if(ob){const now=hhmm(new Date());ob.in=now;st.dirty=true;saveDraft(true);paint();toast(`${now} 복귀했습니다. 외출 ${outTxt(Math.max(0,toMin(now)-toMin(ob.out)))}은 공부시간에서 뺐습니다.`)}}
+  if(a==='bradd'){d.breaks=[...(d.breaks||[]),{out:'12:00',in:'13:00'}];st.dirty=true;saveDraft(true);paint();toast('12:00~13:00 외출을 추가했습니다. 시각을 맞게 고쳐 주세요.')}
+  if(a==='brdel'){const i=+b.dataset.i;d.breaks=(d.breaks||[]).filter((x,k)=>k!==i);st.dirty=true;saveDraft(true);paint();toast('외출 기록을 지웠습니다.')}
   if(a==='pick')$('#file').click();
   if(a==='rmphoto'){const p=b.dataset.id;d.photos=d.photos.filter(x=>x!==p);st.dirty=true;saveDraft(true);paint();sb.storage.from(BUCKET).remove([p])}
   if(a==='cdel'){delComment(b.dataset.id,b.dataset.k);return}
@@ -918,6 +949,7 @@ $('#view').addEventListener('input',e=>{const t=e.target,d=st.draft,s=st.setup;
 });
 $('#view').addEventListener('change',e=>{const t=e.target,d=st.draft;
   if(t.id==='date'&&t.value){st.date=t.value;st.dirty=false;st.confirmDel=null;paint()}
+  if(t.dataset&&t.dataset.bi!=null&&d){const x=(d.breaks||[])[+t.dataset.bi];if(x){x[t.dataset.bf]=t.value||'';st.dirty=true;saveDraft(true);paint()}}
   if(t.id==='tin'||t.id==='tout'){d[t.id==='tin'?'check_in':'check_out']=t.value||'';if(t.id==='tin'&&t.value&&!d.status)d.status='출석';st.dirty=true;saveDraft(true);paint()}
 });
 async function compress(file){const url=URL.createObjectURL(file);
@@ -954,53 +986,61 @@ async function geoCheck(force){
   geo.pos={dist:Math.round(dist),acc:Math.round(c.accuracy||0),at:Date.now()};
   const t=today(),r=log(me,t)||{},sn=geoSnooze();if(st.tab==='setup')paint();
   if(r.status==='결석'||r.status==='휴무')return;
-  if(dist-acc<=R&&(!r.check_in||r.check_out)&&!(sn.in>Date.now()))geoAsk({kind:'in',d:t,t:hhmm(new Date()),src:'app'});
-  else if(dist-acc>R+150&&live(r,t)&&!(sn.out>Date.now()))geoAsk({kind:'out',d:t,t:hhmm(new Date()),src:'app'});
+  if(dist-acc<=R&&(!r.check_in||r.check_out||openBrk(r))&&!(sn.in>Date.now()))geoAsk({kind:'in',d:t,t:hhmm(new Date()),src:'app'});
+  else if(dist-acc>R+150&&live(r,t)&&!openBrk(r)&&!(sn.out>Date.now()))geoAsk({kind:'out',d:t,t:hhmm(new Date()),src:'app'});
 }
 function geoAsk(a){geo.ask=a;paintGeo()}
-// 알림에서 넘어온 주소: ?geo=in|out&d=YYYY-MM-DD&t=HH:MM[&ok=1]
+// 알림에서 넘어온 주소: ?geo=in|out&d=YYYY-MM-DD&t=HH:MM[&ok=1|away]
 function geoFromUrl(){const q=new URLSearchParams(location.search),k=q.get('geo');if(!k)return null;
-  const p=new URL(location.href);['geo','d','t','ok'].forEach(x=>p.searchParams.delete(x));history.replaceState(null,'',p.pathname+p.search+p.hash);
+  const p=new URL(location.href);['geo','d','t','ok','b'].forEach(x=>p.searchParams.delete(x));history.replaceState(null,'',p.pathname+p.search+p.hash);
   const d=q.get('d')||today(),t=q.get('t')||hhmm(new Date());
   if(!['in','out'].includes(k)||!/^\d{4}-\d\d-\d\d$/.test(d)||!/^\d\d:\d\d$/.test(t))return null;
-  return {kind:k,d,t,ok:q.get('ok')==='1',src:'push'}}
+  const ok=q.get('ok');return {kind:k,d,t,ok:ok==='1'?true:ok==='away'&&k==='out'?'away':false,src:'push'}}
 let geoPending=null;
 async function geoAfterEnter(){const g=geoPending;geoPending=null;
   if(g){if(gate!=='app'||!me||!mine.has(me)){toast('이 기기에 내 이름이 연결돼 있지 않아 기록하지 않았습니다.');return}
-    if(g.ok)await geoApply(g.kind,g.d,g.t);else geoAsk(g);return}
+    if(g.ok==='away')await geoApply('away',g.d,g.t);else if(g.ok)await geoApply(g.kind,g.d,g.t);else geoAsk(g);return}
   geoCheck(true)}
 async function geoApply(kind,d,t){
   clearTimeout(saveTimer);if(st.dirty&&st.draft&&st.draftKey===st.date)saveDraft(true);await chain;
-  const old=log(me,d)||{},row={member_id:me,date:d,status:old.status||null,check_in:old.check_in||null,check_out:old.check_out||null,subject:old.subject||'',task:old.task||'',note:old.note||'',photos:old.photos||[],updated:new Date().toISOString()};
-  let msg;
+  const old=log(me,d)||{},row={member_id:me,date:d,status:old.status||null,check_in:old.check_in||null,check_out:old.check_out||null,breaks:cleanBrk(old.breaks),subject:old.subject||'',task:old.task||'',note:old.note||'',photos:old.photos||[],updated:new Date().toISOString()};
+  let msg;const ob=openBrk(row);
   if(kind==='in'){
-    if(row.check_in&&!row.check_out){toast(`이미 ${row.check_in}에 입실해 있습니다.`);return}
-    if(row.check_in&&row.check_out){row.check_out=null;msg=`퇴실을 지우고 다시 공부 중으로 바꿨습니다. (입실 ${row.check_in})`}
+    if(row.check_in&&!row.check_out&&ob){ob.in=t;msg=`${t} 복귀했습니다. 외출 ${outTxt(Math.max(0,toMin(t)-toMin(ob.out)))}은 공부시간에서 뺐습니다.`}
+    else if(row.check_in&&!row.check_out){toast(`이미 ${row.check_in}에 입실해 있습니다.`);return}
+    else if(row.check_in&&row.check_out){if(row.breaks.length>=20){toast('외출 기록이 너무 많아 더 기록하지 않았습니다.');return}
+      row.breaks.push({out:row.check_out,in:t});msg=`퇴실(${row.check_out})~${t}을 외출로 두고 다시 공부 중으로 바꿨습니다.`;row.check_out=null}
     else{row.check_in=t;if(!row.status)row.status='출석';msg=`${t} 입실 기록했습니다.`}
+  }else if(kind==='away'){
+    if(!row.check_in||row.check_out){toast('공부 중이 아니라 외출을 기록하지 않았습니다.');return}
+    if(ob){toast(`이미 ${ob.out}부터 외출 중입니다.`);return}
+    if(row.breaks.length>=20){toast('외출 기록이 너무 많아 더 기록하지 않았습니다.');return}
+    row.breaks.push({out:t,in:null});msg=`${t} 외출 기록했습니다. 돌아오면 복귀를 기록해 주세요.`
   }else{
     if(!row.check_in){toast('입실 기록이 없어 퇴실을 기록하지 않았습니다.');return}
     if(row.check_out){toast(`이미 ${row.check_out}에 퇴실했습니다.`);return}
-    if(toMin(t)<toMin(row.check_in)&&d===today()){toast('퇴실 시각이 입실보다 빨라 기록하지 않았습니다.');return}
-    row.check_out=t;msg=`${t} 퇴실 기록했습니다. 수고하셨어요!`}
+    if(ob){row.breaks=row.breaks.filter(x=>x!==ob);row.check_out=ob.out;msg=`외출 중이라 나간 시각 ${ob.out}을 퇴실로 기록했습니다. 수고하셨어요!`}
+    else{if(toMin(t)<toMin(row.check_in)&&d===today()){toast('퇴실 시각이 입실보다 빨라 기록하지 않았습니다.');return}
+    row.check_out=t;msg=`${t} 퇴실 기록했습니다. 수고하셨어요!`}}
   geo.busy=true;paintGeo();
   await queue(async()=>{const {error}=await sb.from('study_logs').upsert(row,{onConflict:'member_id,date'});if(error)throw error;
     if(!logs.has(me))logs.set(me,new Map());logs.get(me).set(d,row);if(st.date===d){st.draftKey='';st.dirty=false}geo.ask=null;toast(msg)});
   geo.busy=false;paint()}
 function paintGeo(){let el=document.getElementById('geo');if(!el){el=document.createElement('div');el.id='geo';document.body.appendChild(el)}
   const a=geo.ask;if(!a||gate!=='app'||!me){el.innerHTML='';return}
-  const now=hhmm(new Date()),r=log(me,a.d)||{},resume=a.kind==='in'&&r.check_in&&r.check_out,diff=a.d===today()&&Math.abs(toMin(now)-toMin(a.t))>=5;
+  const now=hhmm(new Date()),r=log(me,a.d)||{},resume=a.kind==='in'&&r.check_in&&r.check_out,back=a.kind==='in'&&r.check_in&&!r.check_out&&openBrk(r),diff=a.d===today()&&Math.abs(toMin(now)-toMin(a.t))>=5;
   const when=a.src==='push'?`${a.d===today()?'':a.d.slice(5).replace('-','/')+' '}${a.t}에 ${a.kind==='in'?'도착':'벗어남'}`:'지금 위치 기준';
   const head=a.kind==='in'?'📍 스터디 장소 근처예요':'🚶 스터디 장소를 벗어났어요';
-  const body=a.kind==='in'?(resume?`오늘 퇴실(${esc(r.check_out)})을 지우고 다시 공부 중으로 바꿀까요?`:'입실로 기록할까요?'):`퇴실로 기록할까요? 점심 등 잠깐 나온 거면 ‘잠깐 외출’을 눌러 주세요. 기록은 그대로 공부 중입니다.`;
+  const body=a.kind==='in'?(back?`외출(${esc(back.out)}~)에서 돌아온 걸로 기록할까요? 외출한 시간은 공부시간에서 빠집니다.`:resume?`오늘 퇴실(${esc(r.check_out)}) 이후를 외출로 두고 다시 공부 중으로 바꿀까요?`:'입실로 기록할까요?'):`퇴실로 기록할까요? 점심 등 잠깐 나온 거면 ‘잠깐 외출’을 눌러 주세요. 외출로 기록되고, 그 시간은 공부시간에서 빠집니다.`;
   const dis=geo.busy?'disabled':'';
-  const yes=a.kind==='in'?(resume?`<button class="btn red" data-gact="yes" data-t="${esc(a.t)}" ${dis}>다시 공부 중으로</button>`:`<button class="btn red" data-gact="yes" data-t="${esc(a.t)}" ${dis}>${esc(a.t)} 입실</button>${diff?`<button class="btn" data-gact="yes" data-t="${now}" ${dis}>지금(${now}) 입실</button>`:''}`)
+  const yes=a.kind==='in'?(back?`<button class="btn red" data-gact="yes" data-t="${esc(a.t)}" ${dis}>${esc(a.t)} 복귀</button>${diff?`<button class="btn" data-gact="yes" data-t="${now}" ${dis}>지금(${now}) 복귀</button>`:''}`:resume?`<button class="btn red" data-gact="yes" data-t="${esc(a.t)}" ${dis}>다시 공부 중으로</button>`:`<button class="btn red" data-gact="yes" data-t="${esc(a.t)}" ${dis}>${esc(a.t)} 입실</button>${diff?`<button class="btn" data-gact="yes" data-t="${now}" ${dis}>지금(${now}) 입실</button>`:''}`)
     :`<button class="btn red" data-gact="yes" data-t="${esc(a.t)}" ${dis}>${esc(a.t)} 퇴실</button>${diff?`<button class="btn" data-gact="yes" data-t="${now}" ${dis}>지금(${now}) 퇴실</button>`:''}`;
-  const no=a.kind==='in'?`<button class="btn ghost" data-gact="no" ${dis}>아니요</button>`:`<button class="btn ghost" data-gact="away" ${dis}>잠깐 외출</button>`;
+  const no=a.kind==='in'?`<button class="btn ghost" data-gact="no" ${dis}>아니요</button>`:`<button class="btn ghost" data-gact="away" ${dis}>${esc(a.t)} 잠깐 외출</button>`;
   el.innerHTML=`<div class="geo-bg"></div><div class="geo-box" role="dialog" aria-modal="true" aria-label="${head}"><small class="muted">${esc(when)}${geo.pos&&a.src==='app'?` · 장소까지 약 ${geo.pos.dist}m`:''}</small><h3>${head}</h3><p>${body}</p><div class="geo-btns">${yes}${no}</div><p class="muted" style="font-size:12px;margin:10px 0 0">버튼을 누르기 전에는 아무것도 기록되지 않습니다.</p></div>`}
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-gact]');if(!b)return;const a=b.dataset.gact,g=geo.ask;
   if(a==='yes'&&g){await geoApply(g.kind,g.d,b.dataset.t||g.t);return}
-  if(a==='no'){if(g&&g.src==='app')setSnooze('in',(24*60-toMin(hhmm(new Date())))*60e3);geo.ask=null;paintGeo()}
-  if(a==='away'){if(g&&g.src==='app')setSnooze('out',90*60e3);geo.ask=null;paintGeo();toast('잠깐 외출로 두었습니다. 기록은 그대로 공부 중입니다.')}
+  if(a==='no'){if(g&&g.src==='app'){const r=log(me,g.d)||{};setSnooze('in',r.check_in&&!r.check_out&&openBrk(r)?30*60e3:(24*60-toMin(hhmm(new Date())))*60e3)}geo.ask=null;paintGeo()}
+  if(a==='away'&&g){await geoApply('away',g.d,g.t);return}
   if(a==='auto'){if(geoOn()){LS.set('study_geo_auto',null);geo.pos=null;paint();toast('이 기기에서 장소 확인을 껐습니다.');return}
     try{b.disabled=true;await getPos();LS.set('study_geo_auto','1');toast('앱을 열 때 장소를 확인합니다.');geo.lastCheck=0;geoCheck(true)}
     catch(x){toast(x&&x.code===1?'위치 권한을 허용해야 켤 수 있습니다. 휴대폰 설정에서 이 앱(브라우저)의 위치를 허용해 주세요.':'위치를 확인하지 못했습니다: '+(x?.message||x))}finally{b.disabled=false;paint()}}
@@ -1026,7 +1066,7 @@ function vPlace(){
   return `<div class="card" style="margin-top:16px"><h2>장소 도착·출발 확인 <span class="tag">A-902</span></h2>
     <p class="muted" style="margin:4px 0 12px">스터디 장소: <b>${esc(S.place_name||'미정')}</b> · 반경 ${esc(S.place_radius||'-')}m. 장소에 오가면 입실·퇴실을 <b>물어보기만</b> 하고, 버튼을 눌러야 기록됩니다. 내 위치는 휴대폰 안에서만 쓰고 서버에 보내지 않습니다.</p>
     <h3>1. 앱을 열 때 위치 확인 <small class="muted">(이 기기)</small></h3>
-    <p class="muted" style="margin:0 0 8px">앱을 열었을 때 장소 근처인데 입실 전이면 ‘입실할까요?’, 공부 중인데 장소를 벗어났으면 ‘퇴실할까요? / 잠깐 외출’을 띄웁니다.${geo.pos&&geoOn()?` 최근 확인: 장소까지 약 ${geo.pos.dist}m (오차 ±${geo.pos.acc}m)`:''}</p>
+    <p class="muted" style="margin:0 0 8px">앱을 열었을 때 장소 근처인데 입실 전이면 ‘입실할까요?’, 공부 중인데 장소를 벗어났으면 ‘퇴실할까요? / 잠깐 외출’을 띄웁니다. 잠깐 외출은 외출로 기록되고, 돌아오면 ‘복귀할까요?’를 묻습니다.${geo.pos&&geoOn()?` 최근 확인: 장소까지 약 ${geo.pos.dist}m (오차 ±${geo.pos.acc}m)`:''}</p>
     <button class="btn ${geoOn()?'ghost':''}" data-gact="auto" ${placeOk()?'':'disabled'}>${geoOn()?'끄기':'켜기 (위치 권한 필요)'}</button>
     <h3 style="margin-top:18px">2. 앱이 닫혀 있어도 도착·출발 알림 <small class="muted">(휴대폰 자동화)</small></h3>
     <p class="muted" style="margin:0 0 8px">휴대폰 자동화가 장소 도착·출발 때 아래 주소를 부르면, 내 휴대폰에 확인 알림이 옵니다. ${pushOk?'이 기기는 휴대폰 알림이 켜져 있어요.':'먼저 오른쪽 위 🔔에서 <b>휴대폰 알림</b>을 켜 주세요.'} 주소는 나만 쓰는 열쇠라 다른 사람과 나누지 마세요.</p>
