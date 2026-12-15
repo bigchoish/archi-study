@@ -328,7 +328,7 @@ function stampFx(){const el=document.getElementById('stamp');if(!el)return;const
   clearTimeout(stampFx.h);stampFx.h=setTimeout(()=>{el.innerHTML=''},2000)}
 
 /* ---------- 종이 소리 (Web Audio로 직접 합성 · 이 기기에서만 켜고 끔) ---------- */
-const SND={on:LS.get('study_sound')!=='off',ctx:null,buf:null,stampAt:0};
+const SND={on:LS.get('study_sound')==='on',ctx:null,buf:null,stampAt:0};
 function actx(){const C=window.AudioContext||window.webkitAudioContext;if(!C)return null;
   try{if(!SND.ctx)SND.ctx=new C();if(SND.ctx.state==='suspended')SND.ctx.resume()}catch(e){return null}return SND.ctx}
 function nbuf(c){if(SND.buf)return SND.buf;const n=Math.floor(c.sampleRate*.6),b=c.createBuffer(1,n,c.sampleRate),d=b.getChannelData(0);
@@ -636,7 +636,7 @@ function vStampCal(){
     <div class="cal" role="group" aria-label="${esc(nameOf(u))} ${y}년 ${mo}월 출석 도장">${cells}</div>
     <div class="calsum"><span>도장 <b>${n}</b>개</span><span>휴무 <b>${off}</b>일</span><span>공부 <b>${fmtH(min)}</b>h</span></div></div>`}
 function vSound(){return `<div class="card" style="margin-top:16px"><h2>종이 소리 <span class="tag">이 기기</span></h2>
-  <p class="muted" style="margin:4px 0 12px">버튼을 누르면 연필 긋는 소리, 탭을 넘기면 종이 넘기는 소리, 입실하면 도장 소리가 짧게 납니다. 이 휴대폰에만 적용되고, 휴대폰이 무음이면 소리가 나지 않을 수 있어요.</p>
+  <p class="muted" style="margin:4px 0 12px">버튼을 누르면 연필 긋는 소리, 탭을 넘기면 종이 넘기는 소리, 입실하면 도장 소리가 짧게 납니다. 처음에는 꺼져 있고, 켜면 이 휴대폰에만 적용됩니다. 휴대폰이 무음이면 소리가 나지 않을 수 있어요.</p>
   <button class="btn ${SND.on?'ghost':''}" data-act="sound" aria-pressed="${SND.on}">${SND.on?'소리 끄기':'소리 켜기'}</button></div>`}
 function vSetup(){
   if(!st.setup){const m=(me&&members.get(me))||{};st.setup={name:m.name||'',color:me?penKey(me):PK[members.size%PK.length],start:S.start_date,exam:S.exam_date,th:S.target_hours,tr:Math.round(S.target_rate*100),pname:S.place_name||'',plat:S.place_lat,plng:S.place_lng,prad:S.place_radius}}
@@ -1067,7 +1067,7 @@ $('#view').addEventListener('click',async e=>{
   if(a==='inpast'){toast('지난 날은 아래 입실 칸에 시각을 적어 주세요.');const t=$('#tin');if(t){t.focus();try{t.showPicker&&t.showPicker()}catch(x){}}return}
   if(a==='cal_who'){st.calU=b.dataset.uid;paint();return}
   if(a==='cal_m'){st.calM=b.dataset.m;paint();return}
-  if(a==='sound'){SND.on=!SND.on;LS.set('study_sound',SND.on?null:'off');paint();if(SND.on)setTimeout(()=>sfx('page'),20);toast(SND.on?'이 기기에서 종이 소리를 켰습니다.':'이 기기에서 종이 소리를 껐습니다.');return}
+  if(a==='sound'){SND.on=!SND.on;LS.set('study_sound',SND.on?'on':'off');paint();if(SND.on)setTimeout(()=>sfx('page'),20);toast(SND.on?'이 기기에서 종이 소리를 켰습니다.':'이 기기에서 종이 소리를 껐습니다.');return}
   if(a==='subj'){const v=b.dataset.s,l=subjList(d.subject);const nl=l.includes(v)?l.filter(x=>x!==v):[...l,v];
     d.subject=SUBJ.map(o=>o.v).filter(x=>nl.includes(x)).concat(nl.filter(x=>!SUBJ.some(o=>o.v===x))).join(', ');st.dirty=true;saveDraft(true);paint()}
   if(a==='now'){const f=b.dataset.f,now=hhmm(new Date()),ob=openBrk(d);let msg=f==='check_in'?'입실 기록했습니다.':'퇴실 기록했습니다. 수고하셨어요!';
