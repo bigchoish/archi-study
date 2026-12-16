@@ -201,6 +201,8 @@ td.hand{font-size:19px;line-height:1}
 .cd.td{outline:2px solid var(--red);outline-offset:-2px}.cd.fu .dn{opacity:.35}.cd.e{background:transparent}
 .cd .seal{width:72%;max-width:56px;height:auto}
 .cd .offm{font-size:13px;color:var(--mute);border:1.5px dashed var(--mute);border-radius:50%;width:56%;max-width:40px;aspect-ratio:1;display:grid;place-items:center}
+.cd .absm{font-size:13px;color:var(--red);border:1.5px solid var(--red);border-radius:50%;width:56%;max-width:40px;aspect-ratio:1;display:grid;place-items:center;opacity:.75}
+.absn{margin:8px 0 0;font-size:13px;padding:8px 10px;border:1.5px dashed var(--red);background:var(--red-soft)}
 .calsum{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:14px;color:var(--mute)}.calsum b{font-family:var(--hand);font-size:24px;color:var(--ink);line-height:1}
 </style>
 </head>
@@ -296,8 +298,9 @@ function live(r,date){return !!(r&&r.check_in&&!r.check_out&&date===today())}
 function away(r,date){return live(r,date)&&!!openBrk(r)}
 const outTxt=m=>m>=60?`${Math.floor(m/60)}시간${m%60?` ${m%60}분`:''}`:`${m}분`;
 // 결석을 적는 버튼이 없어 출석률 대신 실제 기록으로 셈: 공부한 날(도장 찍힌 날)·외출 뺀 공부시간
-function stats(uid,from,to){const o={days:0,휴무:0,min:0};
+function stats(uid,from,to){const o={days:0,휴무:0,결석:0,min:0};
   (logs.get(uid)||new Map()).forEach((r,d)=>{if(d<from||d>to)return;if(attended(r))o.days++;else if(r.status==='휴무')o.휴무++;o.min+=minutes(r,d)});
+  const yd=addD(today(),-1),lp=to<yd?to:yd;for(let d=from;d<=lp;d=addD(d,1))if(absent(uid,d))o.결석++;
   const last=to<today()?to:today(),span=last<from?0:diffD(from,last)+1;o.wkAvg=span?o.min/Math.max(1,span/7):0;
   o.avg=o.days?o.min/60/o.days:0;o.goal=!o.days?'-':(o.avg>=S.target_hours?'달성':'미달');return o}
 function photoSrc(p){return urls.get(p)||''}
@@ -305,6 +308,11 @@ function photoSrc(p){return urls.get(p)||''}
 /* ---------- 출석 도장 ---------- */
 // 출석한 날: 입실 기록이 있거나 출석(예전 지각 포함)으로 표시한 날
 const attended=r=>!!(r&&(r.check_in||r.status==='출석'||r.status==='지각'));
+// 자동 결석: 입실도 휴무도 없이 하루(자정)가 지난 날. ABS_FROM 전 날짜와 가입 전 날짜는 세지 않음(기록 자체는 아무것도 바꾸지 않고 화면에서만 셈)
+const ABS_FROM='2026-12-17';
+function absStart(uid){const j=String(members.get(uid)?.joined||'').slice(0,10);return [ABS_FROM,S.start_date,j].sort().pop()}
+function absent(uid,d,r){if(r===undefined)r=log(uid,d);if(attended(r)||(r&&r.status==='휴무')||d>=today()||d>=S.exam_date)return false;
+  return (r&&r.status==='결석')||d>=absStart(uid)}
 function seal(sub,extra){return `<svg class="seal" viewBox="0 0 120 120" ${extra||''} aria-hidden="true"><g filter="url(#inkf)" fill="none" stroke="currentColor"><circle cx="60" cy="60" r="54" stroke-width="6.5"/><circle cx="60" cy="60" r="45.5" stroke-width="2"/></g>
   <g filter="url(#inkf)" fill="currentColor" text-anchor="middle"><text x="60" y="${sub?62:72}" font-size="${sub?33:38}" font-weight="700" letter-spacing="2">출석</text>${sub?`<text x="60" y="89" font-size="13.5" font-weight="600" letter-spacing="1">${esc(sub)}</text>`:''}</g></svg>`}
 function stampFx(){const el=document.getElementById('stamp');if(!el)return;const t=new Date();
@@ -540,7 +548,8 @@ function vToday(){
   <div class="card mine">
     <div class="head"><h2>${esc(nameOf(me))} <span class="tag">출결</span>${attended(d)?seal(''):''}</h2><input type="date" id="date" value="${esc(key)}" max="${today()}" aria-label="기록 날짜"></div>
     <div class="seg" role="group" aria-label="출결">${inBtn(d,isToday)}${isToday&&live(d,key)&&ob?`<button class="on out" aria-pressed="true" data-act="brback">복귀 <small class="num" style="font-weight:400">${esc(ob.out)}~</small></button>`:`<button aria-pressed="false" data-act="${isToday&&live(d,key)?'brout':isToday&&!d.check_in?'brneedin':'bradd'}">외출</button>`}${segBtn('휴무')}</div>
-    ${d.status==='지각'||d.status==='결석'?`<p class="muted" style="margin:6px 0 0;font-size:13px">예전에 '${esc(d.status)}'로 기록한 날입니다. 입실이나 휴무를 누르면 바뀝니다.</p>`:''}
+    ${d.status==='지각'||d.status==='결석'?`<p class="muted" style="margin:6px 0 0;font-size:13px">예전에 '${esc(d.status)}'로 기록한 날입니다. 입실이나 휴무를 누르면 바뀝니다.</p>`
+      :absent(me,key,d)?`<p class="absn">입실 기록 없이 하루가 지나 <b>결석</b>으로 처리된 날입니다. 공부했다면 아래에 입실 시각을 적고, 쉬는 날이었다면 휴무를 누르세요.</p>`:''}
     <div class="mcols"><div>
     <h3>입실 · 퇴실</h3>
     <div class="times">
@@ -574,7 +583,7 @@ function vTeam(){
   const cards=ids.map(u=>{const r=log(u,t),w=stats(u,wa,wb),tgt=S.target_hours*7*60,p=Math.min(100,w.min/tgt*100);
     const state=away(r,t)?`<span class="state">외출 중 · ${esc(openBrk(r).out)}~</span>`:live(r,t)?`<span class="state in">공부 중 · ${esc(r.check_in)}~</span>`:r&&r.check_out?`<span class="state">퇴실 · ${fmtH(minutes(r,t))}h</span>`:r&&r.status?`<span class="state">${esc(r.status)}</span>`:`<span class="state" style="color:var(--mute)">미기록</span>`;
     return `<div class="card"><div class="head" style="margin:0 0 10px"><span class="who"><span class="pen" style="background:${pen(u)}"></span>${esc(nameOf(u))}${u===me?' <span class="muted" style="font-weight:400">· 나</span>':''}</span>${state}</div>
-      <small class="muted">이번 주 (${esc(wa.slice(5))}~${esc(wb.slice(5))}) · ${w.days}일 공부</small>
+      <small class="muted">이번 주 (${esc(wa.slice(5))}~${esc(wb.slice(5))}) · ${w.days}일 공부${w.결석?` · <span style="color:var(--red)">결석 ${w.결석}일</span>`:''}</small>
       <div class="num" style="font-size:28px;font-weight:600">${fmtH(w.min)}<small class="muted" style="font-size:14px"> / ${S.target_hours*7}h</small></div>
       <div class="hbar"><i style="width:${p}%;background:${pen(u)}"></i></div></div>`}).join('');
   const all=[];ids.forEach(u=>(logs.get(u)||new Map()).forEach((r,d)=>{if(r.task||r.note||(r.photos||[]).length||r.check_in)all.push({u,d,r})}));
@@ -590,36 +599,36 @@ function vTeam(){
 function vReport(){
   const ids=[...members.keys()];if(!ids.length)return `<div class="card"><p class="muted">아직 스터디원이 없습니다.</p></div>`;
   const end=addD(S.exam_date,-1),all=ids.map(u=>stats(u,S.start_date,end));
-  const rows=[['공부한 날',o=>o.days+'일'],['휴무(공결)',o=>o.휴무+'일'],['누적 공부시간',o=>fmtH(o.min)+'h'],['주 평균 공부시간',o=>fmtH(o.wkAvg)+'h'],['공부한 날 평균',o=>o.avg.toFixed(1)+'h'],['목표 달성',o=>o.goal]];
+  const rows=[['공부한 날',o=>o.days+'일'],['휴무(공결)',o=>o.휴무+'일'],['결석',o=>o.결석+'일'],['누적 공부시간',o=>fmtH(o.min)+'h'],['주 평균 공부시간',o=>fmtH(o.wkAvg)+'h'],['공부한 날 평균',o=>o.avg.toFixed(1)+'h'],['목표 달성',o=>o.goal]];
   const head=`<tr><th>항목</th>${ids.map(u=>`<th><span class="who"><span class="pen" style="background:${pen(u)}"></span>${esc(nameOf(u))}</span></th>`).join('')}</tr>`;
-  const body=rows.map(([k,f])=>`<tr><td>${k}</td>${all.map(o=>`<td class="n" ${k==='목표 달성'&&o.goal==='미달'?'style="color:var(--red)"':''}>${f(o)}</td>`).join('')}</tr>`).join('');
+  const body=rows.map(([k,f])=>`<tr><td>${k}</td>${all.map(o=>`<td class="n" ${(k==='목표 달성'&&o.goal==='미달')||(k==='결석'&&o.결석)?'style="color:var(--red)"':''}>${f(o)}</td>`).join('')}</tr>`).join('');
   // 주간
   const t=today(),weeks=[];for(let a=S.start_date,i=1;a<S.exam_date;a=addD(a,7),i++){const b=addD(a,6)<end?addD(a,6):end;weeks.push({i,a,b})}
   const maxW=Math.max(S.target_hours*7*60,...weeks.flatMap(w=>ids.map(u=>stats(u,w.a,w.b).min)));
-  const wrows=weeks.map(w=>`<tr class="${t>=w.a&&t<=w.b?'cur':''}"><td class="n">${w.i}주</td><td class="n">${esc(w.a.slice(5))}~${esc(w.b.slice(5))}</td>${ids.map(u=>{const o=stats(u,w.a,w.b);return `<td><div style="display:flex;align-items:center;gap:8px"><div class="hbar" style="flex:1"><i style="width:${o.min/maxW*100}%;background:${pen(u)}"></i></div><span class="num" style="font-size:13px;white-space:nowrap">${fmtH(o.min)}h · ${o.days}일</span></div></td>`}).join('')}</tr>`).join('');
+  const wrows=weeks.map(w=>`<tr class="${t>=w.a&&t<=w.b?'cur':''}"><td class="n">${w.i}주</td><td class="n">${esc(w.a.slice(5))}~${esc(w.b.slice(5))}</td>${ids.map(u=>{const o=stats(u,w.a,w.b);return `<td><div style="display:flex;align-items:center;gap:8px"><div class="hbar" style="flex:1"><i style="width:${o.min/maxW*100}%;background:${pen(u)}"></i></div><span class="num" style="font-size:13px;white-space:nowrap">${fmtH(o.min)}h · ${o.days}일${o.결석?` · <span style="color:var(--red)">결${o.결석}</span>`:''}</span></div></td>`}).join('')}</tr>`).join('');
   // 월별
   const months=[];let mm=S.start_date.slice(0,7);while(mm<=S.exam_date.slice(0,7)){months.push(mm);const [y,m]=mm.split('-').map(Number);mm=m===12?`${y+1}-01`:`${y}-${String(m+1).padStart(2,'0')}`}
-  const mrows=months.map(m=>`<tr class="${t.slice(0,7)===m?'cur':''}"><td class="n">${esc(m.replace('-','.'))}</td>${ids.map(u=>{const o=stats(u,m+'-01',m+'-31');return `<td class="n">${o.days}일</td><td class="n">${o.휴무}일</td><td class="n">${fmtH(o.min)}h</td>`}).join('')}</tr>`).join('');
+  const mrows=months.map(m=>`<tr class="${t.slice(0,7)===m?'cur':''}"><td class="n">${esc(m.replace('-','.'))}</td>${ids.map(u=>{const o=stats(u,m+'-01',m+'-31');return `<td class="n">${o.days}일</td><td class="n">${o.휴무}일</td><td class="n" ${o.결석?'style="color:var(--red)"':''}>${o.결석}일</td><td class="n">${fmtH(o.min)}h</td>`}).join('')}</tr>`).join('');
   return `${vStampCal()}<div class="card" style="margin-top:16px"><h2>개인별 누적 현황 <span class="tag">${esc(S.start_date)} ~ ${esc(end)}</span></h2><p class="muted" style="margin:4px 0 12px">목표: 공부한 날 평균 ${S.target_hours}시간 이상</p>
-    <div class="scroll"><table>${head}${body}</table></div><p class="muted" style="margin:8px 0 0">공부한 날 = 입실 기록이 있거나 출석으로 적은 날(도장판의 도장과 같음). 공부시간은 외출을 뺀 실제 시간이고, 주 평균은 시작일부터 오늘까지 지난 기간을 7일로 나눠 계산합니다.</p></div>
+    <div class="scroll"><table>${head}${body}</table></div><p class="muted" style="margin:8px 0 0">공부한 날 = 입실 기록이 있거나 출석으로 적은 날(도장판의 도장과 같음). 공부시간은 외출을 뺀 실제 시간이고, 주 평균은 시작일부터 오늘까지 지난 기간을 7일로 나눠 계산합니다. 결석 = 입실 기록도 휴무도 없이 자정이 지난 날로, ${ABS_FROM.replace(/-/g,'.')}부터 자동으로 셉니다. 지난 날짜에 입실 시각을 적거나 휴무를 누르면 바로 빠집니다.</p></div>
   <div class="card" style="margin-top:16px"><h2>과목별 학습 <span class="tag">교시별 학습일</span></h2><div class="scroll" style="margin-top:12px"><table><tr><th>과목</th>${ids.map(u=>`<th>${esc(nameOf(u))}</th>`).join('')}</tr>${SUBJ.map(o=>`<tr><td>${o.p?`<b class="num">${o.p}</b> `:''}${o.n}</td>${ids.map(u=>{let c=0;(logs.get(u)||new Map()).forEach((r,d)=>{if(d>=S.start_date&&d<=end&&subjList(r.subject).includes(o.v))c++});return `<td class="n">${c}일</td>`}).join('')}</tr>`).join('')}</table></div><p class="muted" style="margin:8px 0 0">하루에 여러 교시를 공부하면 각 교시에 하루씩 셉니다.</p></div>
   <div class="card" style="margin-top:16px"><h2>주간 결산 <span class="tag">공부시간 추이</span></h2><div class="scroll" style="margin-top:12px"><table><tr><th>주차</th><th>기간</th>${ids.map(u=>`<th>${esc(nameOf(u))}</th>`).join('')}</tr>${wrows}</table></div><p class="muted" style="margin:8px 0 0">이번 주는 붉은 바탕으로 표시됩니다.</p></div>
-  <div class="card" style="margin-top:16px"><h2>월별 결산</h2><div class="scroll" style="margin-top:12px"><table><tr><th rowspan="2">월</th>${ids.map(u=>`<th colspan="3">${esc(nameOf(u))}</th>`).join('')}</tr><tr>${ids.map(()=>'<th>공부한 날</th><th>휴무</th><th>공부</th>').join('')}</tr>${mrows}</table></div></div>`;
+  <div class="card" style="margin-top:16px"><h2>월별 결산</h2><div class="scroll" style="margin-top:12px"><table><tr><th rowspan="2">월</th>${ids.map(u=>`<th colspan="4">${esc(nameOf(u))}</th>`).join('')}</tr><tr>${ids.map(()=>'<th>공부한 날</th><th>휴무</th><th>결석</th><th>공부</th>').join('')}</tr>${mrows}</table></div></div>`;
 }
 function vStampCal(){
   const ids=[...members.keys()],u=st.calU&&members.has(st.calU)?st.calU:(me&&members.has(me)?me:ids[0]),t=today();
   const lo=S.start_date.slice(0,7),hi=(t<S.exam_date?t:S.exam_date).slice(0,7),m=[lo,hi,st.calM||hi].sort()[1];
   const [y,mo]=m.split('-').map(Number),days=new Date(y,mo,0).getDate(),lead=new Date(y,mo-1,1).getDay(),pad=n=>String(n).padStart(2,'0');
   const prevM=mo===1?`${y-1}-12`:`${y}-${pad(mo-1)}`,nextM=mo===12?`${y+1}-01`:`${y}-${pad(mo+1)}`;
-  let cells=[...WD].map(w=>`<div class="wd">${w}</div>`).join('')+'<div class="cd e"></div>'.repeat(lead),n=0,off=0,min=0;
-  for(let dd=1;dd<=days;dd++){const ds=`${m}-${pad(dd)}`,r=log(u,ds),att=attended(r),ho=!att&&r&&r.status==='휴무',fu=ds>t||ds<S.start_date;
-    if(att){n++;min+=minutes(r,ds)}if(ho)off++;
+  let cells=[...WD].map(w=>`<div class="wd">${w}</div>`).join('')+'<div class="cd e"></div>'.repeat(lead),n=0,off=0,ab=0,min=0;
+  for(let dd=1;dd<=days;dd++){const ds=`${m}-${pad(dd)}`,r=log(u,ds),att=attended(r),ho=!att&&r&&r.status==='휴무',abs=absent(u,ds,r),fu=ds>t||ds<S.start_date;
+    if(att){n++;min+=minutes(r,ds)}if(ho)off++;if(abs)ab++;
     const rot=((dd*37+mo*11)%23)-11;
-    cells+=`<div class="cd ${ds===t?'td':''} ${fu?'fu':''}" title="${esc(ds)}${att?' 출석':ho?' 휴무':''}"><span class="dn">${dd}</span>${att?seal('',`style="transform:rotate(${rot}deg)"`):ho?'<span class="offm">휴</span>':''}</div>`}
+    cells+=`<div class="cd ${ds===t?'td':''} ${fu?'fu':''}" title="${esc(ds)}${att?' 출석':ho?' 휴무':abs?' 결석':''}"><span class="dn">${dd}</span>${att?seal('',`style="transform:rotate(${rot}deg)"`):ho?'<span class="offm">휴</span>':abs?'<span class="absm">결</span>':''}</div>`}
   return `<div class="card"><h2>출석 도장판 <span class="tag">${esc(nameOf(u))}</span></h2>${ids.length>1?`<div style="margin-top:10px">${whoChips(u,'cal_who')}</div>`:''}
     <div class="calnav"><button data-act="cal_m" data-m="${prevM}" aria-label="이전 달" ${m<=lo?'disabled':''}>‹</button><b>${y}.${pad(mo)}</b><button data-act="cal_m" data-m="${nextM}" aria-label="다음 달" ${m>=hi?'disabled':''}>›</button></div>
     <div class="cal" role="group" aria-label="${esc(nameOf(u))} ${y}년 ${mo}월 출석 도장">${cells}</div>
-    <div class="calsum"><span>도장 <b>${n}</b>개</span><span>휴무 <b>${off}</b>일</span><span>공부 <b>${fmtH(min)}</b>h</span></div></div>`}
+    <div class="calsum"><span>도장 <b>${n}</b>개</span><span>휴무 <b>${off}</b>일</span><span>결석 <b${ab?' style="color:var(--red)"':''}>${ab}</b>일</span><span>공부 <b>${fmtH(min)}</b>h</span></div></div>`}
 function vSound(){return `<div class="card" style="margin-top:16px"><h2>종이 소리 <span class="tag">이 기기</span></h2>
   <p class="muted" style="margin:4px 0 12px">버튼을 누르면 연필 긋는 소리, 탭을 넘기면 종이 넘기는 소리, 입실하면 도장 소리가 짧게 납니다. 처음에는 꺼져 있고, 켜면 이 휴대폰에만 적용됩니다. 휴대폰이 무음이면 소리가 나지 않을 수 있어요.</p>
   <button class="btn ${SND.on?'ghost':''}" data-act="sound" aria-pressed="${SND.on}">${SND.on?'소리 끄기':'소리 켜기'}</button></div>`}
